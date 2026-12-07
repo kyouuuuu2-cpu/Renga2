@@ -9,4 +9,4 @@
 - App 每 10 秒看一次指针（`live/<科目>.json`）；Claude 发了新的一份，App 在 20 秒没人碰、或切到后台时自己换页。
 - 「作答完成」：先把记录传上去，再在收件箱 PR 里留一句「作答完成：…」叫醒 Claude。
 
-图标源文件：`icons/icon-source.html`（「簿」字，iOS 27 风格的分层玻璃）。
+图标：`icons/make_icon.py` 生成（白底，「簿记」两个字是两块有颜色的玻璃，重叠的地方照 Liquid Glass）：`python3 make_icon.py icon-1024.png`，再缩成 512・192・180（apple-touch-icon）。换了图标，主屏幕上的要删掉重新添加才会变。
