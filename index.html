@@ -69,7 +69,7 @@ const mkErr=(code,msg)=>{const e=new Error(msg||code);e.code=code;return e};
 
 async function gh(path,o){
   o=o||{};
-  const h=Object.assign({'Accept':'application/vnd.github+json','Authorization':'Bearer '+tk(),'X-GitHub-Api-Version':'2022-11-28'},o.headers||{});
+  const h=Object.assign({'Accept':'application/vnd.github+json','Authorization':'Bearer '+tk()},o.headers||{});
   if(o.body)h['Content-Type']='application/json';
   let r;
   try{r=await fetch(API+path,{method:o.method||'GET',headers:h,body:o.body?JSON.stringify(o.body):undefined,cache:'no-store',keepalive:!!o.keepalive})}
