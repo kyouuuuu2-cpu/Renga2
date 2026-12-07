@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>簿記</title>
+<meta name="description" content="renga 的簿記讲义：从主屏幕打开，讲义自己换到最新的一份。">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="簿記">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#F2F2EF">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+:root{--bg:#F2F2EF;--ink:#262626;--mut:#77746F;--acc:#7E4520;--ng:#A65E4E;--card:#fff;--line:rgba(0,0,0,.08)}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans","Noto Sans SC",sans-serif;-webkit-text-size-adjust:100%}
+#f{position:fixed;inset:0;width:100%;height:100%;border:0;display:block;background:var(--bg)}
+#f[hidden],.box[hidden],button[hidden]{display:none}
+.box{max-width:420px;margin:0 auto;padding:56px 22px 24px}
+h1{font-size:22px;margin:0 0 10px;display:flex;align-items:center;gap:12px}
+h1 img{width:44px;height:44px;border-radius:10px}
+p{margin:8px 0}
+.mut{color:var(--mut);font-size:13.5px}
+.ng{color:var(--ng)}
+input{box-sizing:border-box;width:100%;font-size:16px;padding:12px 14px;border-radius:12px;border:none;box-shadow:0 0 0 1px var(--line);background:var(--card);margin:12px 0 10px}
+button{width:100%;min-height:46px;border-radius:999px;border:none;background:var(--acc);color:#fff;font-size:15px;font-weight:650;margin-top:6px}
+button:disabled{opacity:.4}
+</style>
+</head>
+<body>
+<iframe id="f" title="讲义" allow="clipboard-write" hidden></iframe>
+<section class="box" id="boot">
+  <h1><img src="icons/icon-192.png" alt="">簿記</h1>
+  <p id="bootM" class="mut">连接中…</p>
+  <button type="button" id="retry" hidden>再试一次</button>
+</section>
+<section class="box" id="setup" hidden>
+  <h1><img src="icons/icon-192.png" alt="">簿記</h1>
+  <p>第一次打开：把 GitHub 令牌（github_pat_ 开头的那串）贴进来。</p>
+  <p class="mut">令牌只存在这台手机的这个 App 里。讲义和答题记录都在私有库 Renga 里，没有令牌读不到。</p>
+  <input id="tk" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="github_pat_…" aria-label="GitHub 令牌">
+  <button type="button" id="tkB">保存</button>
+  <p id="msg" class="mut" role="status"></p>
+</section>
+<script>
+'use strict';
+/* renga 的 GitHub 版讲义（2026-12-08）
+   - 这一页只是一个壳：讲义本身、状态行、答题记录都在私有库 Renga 的 claude/renga-live 分支上，用本人的令牌读写。
+   - live/<科目>.json 指着现在这一份：{page, rev, title, inbox, status:{text, at, busy}}。每 10 秒看一次（带 ETag），
+     page/rev 变了就在「安静的时候」（20 秒没操作，或在后台）换上新的一份；status 交给讲义顶上那一行。
+   - 讲义放进 iframe（srcdoc，同源），给它一个和 Artifact 一样的 window.claude：
+       db.collection(...).doc(名).get/set → data/<科目>/<名>.json（先记在手机里，最多 15 秒传一次；pos 开头的 60 秒；切后台马上传）
+       db.doc('status/now').onSnapshot     → live/<科目>.json 的 status
+       comments.sendToClaude               → 先把记录都传上去，再在收件箱 PR（inbox）下面留一条评论，叫醒 Claude
+   所以讲义模板一行都不用改，同一份 HTML 在 Artifact 和这里都能用。 */
+const CFG=Object.assign({owner:'kyouuuuu2-cpu',repo:'Renga',branch:'claude/renga-live',poll:10000,rec:15000,pos:60000,quiet:20000},window.RENGA_CFG||{});
+CFG.subject=((new URLSearchParams(location.search).get('s'))||'boki').replace(/[^a-z0-9_-]/gi,'')||'boki';
+const $=s=>document.querySelector(s);
+const API='https://api.github.com',TKEY='renga.tk',PKEY=n=>'renga.pend.'+CFG.subject+'.'+n;
+const tk=()=>localStorage.getItem(TKEY)||'';
+const enc=p=>p.split('/').map(encodeURIComponent).join('/');
+const cpath=p=>'/repos/'+CFG.owner+'/'+CFG.repo+'/contents/'+enc(p);
+const refq='?ref='+encodeURIComponent(CFG.branch);
+const b64e=s=>{const b=new TextEncoder().encode(s);let x='';for(let i=0;i<b.length;i+=32768)x+=String.fromCharCode.apply(null,b.subarray(i,i+32768));return btoa(x)};
+const b64d=s=>new TextDecoder().decode(Uint8Array.from(atob(String(s).replace(/\s/g,'')),c=>c.charCodeAt(0)));
+const mkErr=(code,msg)=>{const e=new Error(msg||code);e.code=code;return e};
+
+async function gh(path,o){
+  o=o||{};
+  const h=Object.assign({'Accept':'application/vnd.github+json','Authorization':'Bearer '+tk(),'X-GitHub-Api-Version':'2022-11-28'},o.headers||{});
+  if(o.body)h['Content-Type']='application/json';
+  let r;
+  try{r=await fetch(API+path,{method:o.method||'GET',headers:h,body:o.body?JSON.stringify(o.body):undefined,cache:'no-store',keepalive:!!o.keepalive})}
+  catch(e){throw mkErr('unavailable','网络不通')}
+  if(r.status===401){onBadToken();throw mkErr('not_granted','令牌失效了')}
+  if(r.status===429||(r.status===403&&r.headers.get('X-RateLimit-Remaining')==='0'))throw mkErr('rate_limited','太频繁，等一会儿');
+  if(r.status===403)throw mkErr('not_granted','令牌没有这个权限');
+  return r;
+}
+
+/* ===== 答题记录：先记在手机里，按间隔传到 GitHub（每次传是一个 commit） ===== */
+const D={};
+const doc=n=>D[n]||(D[n]={sha:null,pend:null,seq:0,synced:0,last:0,timer:0,err:'',chain:Promise.resolve()});
+const dpath=n=>'data/'+CFG.subject+'/'+n+'.json';
+async function loadDoc(n){
+  const d=doc(n);let remote=null;
+  const r=await gh(cpath(dpath(n))+refq);
+  if(r.status===200){const j=await r.json();d.sha=j.sha;try{remote=JSON.parse(b64d(j.content))}catch(e){remote=null}}
+  else if(r.status!==404)throw mkErr('unavailable','读取失败（'+r.status+'）');
+  /* 上次没传上去的（App 被关掉之类）还留在手机里：比云端新就用它，并补传 */
+  let local=null;try{local=JSON.parse(localStorage.getItem(PKEY(n))||'null')}catch(e){}
+  if(local&&local.data&&(!remote||String(local.data.savedAt||'')>String(remote.savedAt||''))){d.pend=local.data;d.seq++;sched(n,800);return local.data}
+  if(local)localStorage.removeItem(PKEY(n));
+  return remote;
+}
+function queue(n,v){
+  const d=doc(n);d.pend=JSON.parse(JSON.stringify(v));d.seq++;
+  try{localStorage.setItem(PKEY(n),JSON.stringify({data:d.pend,at:Date.now()}))}catch(e){}
+  if(document.hidden){sync(n,true).catch(()=>{});return}
+  sched(n,Math.max(800,(n.startsWith('pos')?CFG.pos:CFG.rec)-(Date.now()-d.last)));
+}
+function sched(n,ms){const d=doc(n);if(d.timer)return;d.timer=setTimeout(()=>{d.timer=0;sync(n).catch(()=>{})},ms)}
+function sync(n,keep){const d=doc(n);const p=d.chain.then(()=>syncOnce(n,keep),()=>syncOnce(n,keep));d.chain=p.catch(()=>{});return p}
+async function syncOnce(n,keep){
+  const d=doc(n);
+  if(d.pend==null||d.seq===d.synced)return;
+  if(d.timer){clearTimeout(d.timer);d.timer=0}
+  const seq=d.seq,data=d.pend;
+  try{
+    for(let a=0;a<3;a++){
+      const body={message:'save '+n,content:b64e(JSON.stringify(data)),branch:CFG.branch};if(d.sha)body.sha=d.sha;
+      const r=await gh(cpath(dpath(n)),{method:'PUT',body,keepalive:!!keep&&body.content.length<60000});
+      if(r.status===200||r.status===201){
+        const j=await r.json();d.sha=(j.content&&j.content.sha)||d.sha;d.synced=seq;d.last=Date.now();d.err='';
+        if(d.seq===seq){d.pend=null;localStorage.removeItem(PKEY(n))}else sched(n,CFG.rec);
+        return;
+      }
+      if(r.status===409||r.status===422){const g=await gh(cpath(dpath(n))+refq);d.sha=g.status===200?(await g.json()).sha:null;continue}
+      throw mkErr('unavailable','GitHub 存不进去（'+r.status+'）');
+    }
+    throw mkErr('unavailable','GitHub 存不进去（冲突）');
+  }catch(e){d.err=e.code||'unavailable';d.errMsg=e.message;d.last=Date.now();sched(n,CFG.rec);throw e}
+}
+async function syncAll(keep){
+  const rs=await Promise.allSettled(Object.keys(D).filter(n=>D[n].pend!=null&&D[n].seq!==D[n].synced).map(n=>sync(n,keep)));
+  const bad=rs.find(r=>r.status==='rejected');if(bad)throw bad.reason;
+}
+function ref(n){return{
+  async get(){const v=await loadDoc(n);return{exists:v!=null,data:()=>v==null?null:JSON.parse(JSON.stringify(v))}},
+  async set(v){queue(n,v);const d=doc(n);if(d.err)throw mkErr(d.err==='not_granted'?'not_granted':'unavailable',d.errMsg||'GitHub 存不进去')}
+}}
+
+/* ===== 现在这一份、状态行、换下一份 ===== */
+let PTR=null,ETAG='',CUR={page:'',rev:''},LAST=Date.now(),pollT=0,swapT=0;
+const SCB=new Set();
+const stSnap=()=>{const s=PTR&&PTR.status;return{exists:!!(s&&s.text),data:()=>s?Object.assign({},s):null}};
+async function poll(){
+  clearTimeout(pollT);
+  try{
+    const r=await gh(cpath('live/'+CFG.subject+'.json')+refq,{headers:ETAG?{'If-None-Match':ETAG}:{}});
+    if(r.status===200){ETAG=r.headers.get('ETag')||'';const j=await r.json();PTR=JSON.parse(b64d(j.content));onPtr()}
+    else if(r.status===404&&!CUR.page)bootMsg('私有库里还没有 live/'+CFG.subject+'.json（还没有讲义）。',true);
+    else if(r.status!==304&&!CUR.page)bootMsg('读不到现在这一份（'+r.status+'）。',true);
+  }catch(e){if(!CUR.page&&e.code!=='not_granted')bootMsg('连不上 GitHub（'+e.message+'）。',true)}
+  if(!document.hidden&&tk())pollT=setTimeout(poll,CFG.poll);
+}
+function onPtr(){
+  SCB.forEach(cb=>{try{cb(stSnap())}catch(e){}});
+  if(PTR.page&&(PTR.page!==CUR.page||String(PTR.rev||'')!==CUR.rev))swap();
+}
+function swap(){clearTimeout(swapT);if(!CUR.page||document.hidden||Date.now()-LAST>=CFG.quiet)return loadPage();swapT=setTimeout(swap,3000)}
+async function loadPage(){
+  const p=PTR.page,rev=String(PTR.rev||'');
+  try{
+    const r=await gh(cpath(p)+refq,{headers:{'Accept':'application/vnd.github.raw+json'}});
+    if(r.status!==200)throw mkErr('unavailable','讲义读不出来（'+r.status+'）');
+    let h=await r.text();
+    h=h.replace(/<head(\s[^>]*)?>/i,m=>m+'<script>window.claude=parent.__rengaClaude;<\/script>');
+    await syncAll().catch(()=>{});
+    SCB.clear();
+    const f=$('#f');f.srcdoc=h;f.hidden=false;$('#boot').hidden=true;$('#setup').hidden=true;
+    CUR={page:p,rev};document.title=PTR.title||'簿記';
+  }catch(e){if(!CUR.page)bootMsg(e.message+'。',true)}
+}
+$('#f').addEventListener('load',()=>{
+  try{const w=$('#f').contentWindow,mark=()=>{LAST=Date.now()};
+    ['pointerdown','touchstart','keydown','input','scroll'].forEach(t=>w.document.addEventListener(t,mark,{capture:true,passive:true}))}catch(e){}
+});
+
+/* ===== 给讲义的 window.claude（和 Artifact 的写法一样） ===== */
+const DB={
+  collection(){return{doc:n=>ref(String(n))}},
+  doc(p){
+    if(p==='status/now')return{onSnapshot(cb){SCB.add(cb);if(PTR)setTimeout(()=>cb(stSnap()),0);return()=>SCB.delete(cb)}};
+    return ref(String(p).replace(/\//g,'_'));
+  }
+};
+const CMT={
+  async canSendToClaude(){if(!tk())return 'off';return PTR&&PTR.inbox?'available':'no_session'},
+  async anchorFor(){return{}},
+  async sendToClaude(o){
+    try{await syncAll()}catch(e){throw mkErr('save_failed','记录没传上 GitHub')}
+    if(!PTR||!PTR.inbox)throw mkErr('claude_unavailable');
+    const r=await gh('/repos/'+CFG.owner+'/'+CFG.repo+'/issues/'+PTR.inbox+'/comments',{method:'POST',body:{body:String((o&&o.text)||'作答完成')}});
+    if(r.status!==201)throw mkErr('claude_unavailable','留评论失败（'+r.status+'）');
+    return{ok:true};
+  }
+};
+window.__rengaClaude={async use(n){
+  if(n==='db')return DB;
+  if(n==='user')return{async id(){return 'gh'}};
+  if(n==='comments')return CMT;
+  throw mkErr('capability_disabled');
+}};
+
+/* ===== 令牌、开头的画面 ===== */
+function bootMsg(m,retry){$('#boot').hidden=false;$('#f').hidden=true;$('#setup').hidden=true;$('#bootM').textContent=m;$('#bootM').className=retry?'ng':'mut';$('#retry').hidden=!retry}
+function showSetup(m){$('#setup').hidden=false;$('#boot').hidden=true;$('#f').hidden=true;$('#msg').textContent=m||'';$('#msg').className=m?'ng':'mut'}
+function onBadToken(){localStorage.removeItem(TKEY);clearTimeout(pollT);showSetup('令牌失效了，或者权限不够：重新贴一次。')}
+$('#tkB').addEventListener('click',async()=>{
+  const v=$('#tk').value.trim();if(!v)return;
+  $('#tkB').disabled=true;$('#msg').className='mut';$('#msg').textContent='检查中…';
+  localStorage.setItem(TKEY,v);
+  try{
+    const r=await gh('/repos/'+CFG.owner+'/'+CFG.repo);
+    if(r.status===404)throw mkErr('x','这个令牌看不到 Renga：Repository access 要选 Renga');
+    if(r.status!==200)throw mkErr('x','GitHub 回答 '+r.status);
+    $('#tk').value='';start();
+  }catch(e){localStorage.removeItem(TKEY);showSetup('不行：'+e.message)}
+  finally{$('#tkB').disabled=false}
+});
+$('#retry').addEventListener('click',()=>{bootMsg('连接中…',false);poll()});
+function start(){if(!CUR.page)bootMsg('连接中…',false);poll()}
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){clearTimeout(pollT);setTimeout(()=>syncAll(true).catch(()=>{}),30)}
+  else if(tk())poll();
+});
+addEventListener('pagehide',()=>{syncAll(true).catch(()=>{})});
+if(tk())start();else showSetup('');
+</script>
+</body>
+</html>

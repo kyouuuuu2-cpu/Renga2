@@ -1,0 +1,13 @@
+{
+  "name": "簿記 renga",
+  "short_name": "簿記",
+  "start_url": "./?s=boki",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F2F2EF",
+  "theme_color": "#F2F2EF",
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png"}
+  ]
+}

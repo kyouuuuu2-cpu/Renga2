@@ -1,0 +1,19 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;padding:0;background:#000}
+#c{position:relative;width:1024px;height:1024px;overflow:hidden;
+  background:
+    radial-gradient(110% 80% at 50% -10%, rgba(255,210,160,.50) 0%, rgba(255,210,160,0) 58%),
+    linear-gradient(180deg,#A05A2C 0%,#7E4520 48%,#57290E 100%)}
+.sheet{position:absolute;left:232px;top:150px;width:560px;height:724px;border-radius:96px}
+/* 后面那张：半透明的玻璃，往右上错开、微微转一点 */
+#s1{transform:translate(34px,-22px) rotate(7deg);
+  background:linear-gradient(180deg,rgba(255,255,255,.34),rgba(255,255,255,.14));
+  box-shadow:inset 0 3px 0 rgba(255,255,255,.55),0 18px 40px rgba(40,14,0,.22)}
+/* 前面那张：磨砂的暖白账页 */
+#s2{background:linear-gradient(180deg,#FFFEFB 0%,#FBF3EA 60%,#F1E2D2 100%);
+  box-shadow:inset 0 3px 0 rgba(255,255,255,.95),inset 0 -3px 0 rgba(126,69,32,.10),0 30px 60px rgba(40,14,0,.38),0 4px 8px rgba(40,14,0,.18)}
+#g{position:absolute;left:232px;top:150px;width:560px;height:724px;display:flex;align-items:center;justify-content:center;
+  font-family:'Noto Sans CJK JP';font-weight:700;font-size:430px;line-height:1;transform:translateY(-4px)}
+#g span{background:linear-gradient(180deg,#94532A 0%,#7E4520 55%,#64320F 100%);-webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 2px 0 rgba(255,255,255,.6))}
+</style></head><body><div id="c"><div class="sheet" id="s1"></div><div class="sheet" id="s2"></div><div id="g"><span lang="ja">簿</span></div></div></body></html>
