@@ -89,9 +89,11 @@ async function loadDoc(n){
   const r=await gh(cpath(dpath(n))+refq);
   if(r.status===200){const j=await r.json();d.sha=j.sha;try{remote=JSON.parse(b64d(j.content))}catch(e){remote=null}}
   else if(r.status!==404)throw mkErr('unavailable','读取失败（'+r.status+'）');
-  /* 上次没传上去的（App 被关掉之类）还留在手机里：比云端新就用它，并补传 */
+  /* 上次没传上去的（App 被关掉之类）还留在手机里：比云端新就用它，并补传。
+     答题记录的时间是 savedAt，阅读位置的是 at（12/8：只比 savedAt 时，阅读位置总是被扔掉、回到旧的地方） */
   let local=null;try{local=JSON.parse(localStorage.getItem(PKEY(n))||'null')}catch(e){}
-  if(local&&local.data&&(!remote||String(local.data.savedAt||'')>String(remote.savedAt||''))){d.pend=local.data;d.seq++;sched(n,800);return local.data}
+  const ts=v=>String((v&&(v.savedAt||v.at))||'');
+  if(local&&local.data&&(!remote||ts(local.data)>ts(remote))){d.pend=local.data;d.seq++;sched(n,800);return local.data}
   if(local)localStorage.removeItem(PKEY(n));
   return remote;
 }
