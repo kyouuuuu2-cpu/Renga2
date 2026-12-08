@@ -83,9 +83,12 @@ body.viewing #f{top:calc(48px + env(safe-area-inset-top,0px));height:calc(100% -
 .gh span{flex:0 0 auto;font-size:12.5px;color:var(--mut)}
 .card{list-style:none;margin:0;padding:0;background:var(--card);border-radius:16px;overflow:hidden;box-shadow:0 0 0 1px rgba(0,0,0,.05)}
 .card li+li{border-top:1px solid rgba(0,0,0,.06)}
-.row{width:100%;min-height:52px;margin:0;padding:8px 10px 8px 16px;border:0;background:none;color:inherit;text-align:left;display:flex;align-items:center;gap:10px}
+.row{position:relative;width:100%;min-height:52px;margin:0;padding:8px 10px 8px 16px;border:0;background:none;color:inherit;text-align:left;display:flex;align-items:center;gap:10px}
 .row:active{background:#ECEAE5}
-.row[aria-current]{background:#FAF3EC;box-shadow:inset 3px 0 0 var(--acc)}
+/* 正在看的那一份：浅橙底＋一条不碰卡片圆角的竖线（12/8：原来打开时焦点框一圈、被圆角切掉，不好看） */
+.row[aria-current]{background:#FAF3EC}
+.row[aria-current]::before{content:"";position:absolute;left:6px;top:11px;bottom:11px;width:3px;border-radius:3px;background:var(--acc)}
+#sh:focus,#sh:focus-visible{outline:none}
 .row:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
 .tx{flex:1;min-width:0}
 .t{display:block;font-size:15px;line-height:1.4}
@@ -96,7 +99,6 @@ body.viewing #f{top:calc(48px + env(safe-area-inset-top,0px));height:calc(100% -
 .chip.ok{background:#E6EFE8;color:#3F6450}
 .chip.now{background:var(--acc-bg);color:var(--acc)}
 .chev{flex:0 0 auto;color:#8F8B85}
-#shF{margin:0;padding-top:14px;text-align:center;font-size:12.5px;color:var(--mut)}
 </style>
 </head>
 <body>
@@ -112,7 +114,7 @@ body.viewing #f{top:calc(48px + env(safe-area-inset-top,0px));height:calc(100% -
   <button type="button" id="nbX" aria-label="关掉这一条"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
 </div>
 <button type="button" id="shB" aria-label="书架" hidden><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="4.5" height="16" rx="1"/><rect x="10" y="4" width="4.5" height="16" rx="1"/><path d="M16.6 5.6l3.2-.9 3 14.6-3.2.9z"/></svg></button>
-<dialog id="sh" aria-labelledby="shT" closedby="any">
+<dialog id="sh" aria-labelledby="shT" closedby="any" tabindex="-1">
   <div class="shHead" id="shHd">
     <div class="grab" aria-hidden="true"></div>
     <div class="shTop"><h1 id="shT">书架</h1><button type="button" id="shX">完成</button></div>
@@ -146,8 +148,8 @@ body.viewing #f{top:calc(48px + env(safe-area-inset-top,0px));height:calc(100% -
    讲义里写的录音（"au/….mp3" 这类相对路径）从私有库里讲义旁边取，存进手机的缓存，换成 blob 网址再放进 iframe。
    所以讲义模板一行都不用改，同一份 HTML 在 Artifact 和这里都能用。
    科目：网址的 ?s= ，没有就用 window.RENGA_CFG.subject（bjt/、toeic/ 文件夹里的壳由 make_apps.py 生成），再没有就是 boki。
-   - 书架（12/8）：live/<科目>.shelf.json 按课程顺序列出这一科的每一份（旧的在上）。右下角的玻璃按钮拉出书架，
-     正在看的那一份放在中间、标出来；每份写日期和得分。点旧的一份：放进同一个 iframe，只能看——
+   - 书架（12/8）：live/<科目>.shelf.json 按课程顺序列出这一科的每一份；书架里倒过来排，新的在上（12/8 本人定）。右下角的玻璃按钮拉出书架，
+     正在看的那一份标出来、尽量放在中间；每份写日期和得分。点旧的一份：放进同一个 iframe，只能看——
      答题记录从它自己的 data 文件夹读、改了不存，阅读位置按那一份分开存在手机里，不能「作答完成」。
      看旧的时候顶上一条「‹ 书架｜只能看｜回到现在」；这时来了新的一份不自动换，上面出一条「新的一份到了」。
      书架不到 2 份（BJT・TOEIC 现在）就不出按钮。 */
@@ -364,9 +366,9 @@ const langOf=s=>ZH.test(s||'')?'zh-CN':'ja';
 const CHEV='<svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
 const viewedPage=()=>VIEW?VIEW.page:CUR.page;
 const sh=$('#sh'),shL=$('#shL');
-let shHalf=0,ROWBUSY=false;
+let ROWBUSY=false;
 function renderShelf(keep){
-  const st=shL.scrollTop,xs=shelfItems(),seen=viewedPage(),cur=PTR&&PTR.page;
+  const st=shL.scrollTop,xs=shelfItems().reverse(),seen=viewedPage(),cur=PTR&&PTR.page;   /* 新的在上 */
   shL.textContent='';
   let ul=null,g=null,cnt=null,n=0;
   xs.forEach(x=>{
@@ -383,28 +385,26 @@ function renderShelf(keep){
     if(d.textContent)tx.append(d);
     b.append(tx);
     let c=null;
-    if(it.page===cur){c=el('span','chip now');c.textContent='现在'}
+    if(it.page===cur){if(it.page!==seen){c=el('span','chip now');c.textContent='现在'}}
     else if(it.total){const ok=it.score===it.total;c=el('span','chip'+(ok?' ok':''));c.textContent=ok?'全对':it.score+'/'+it.total}
     if(c)b.append(c);
     b.insertAdjacentHTML('beforeend',CHEV);
     b.addEventListener('click',()=>onRow(x,b));
     li.append(b);ul.append(li);
   });
-  const f=el('p');f.id='shF';f.textContent='新的一份会接在这里';if(shHalf)f.style.minHeight=shHalf+'px';shL.append(f);
   if(keep)shL.scrollTop=st;
 }
-/* 正在看的那一份放到中间：最后一份下面也留出半屏，所以它也能在中间 */
-function centerSeen(focus){
-  shHalf=Math.round(shL.clientHeight/2);$('#shF').style.minHeight=shHalf+'px';
+/* 正在看的那一份尽量放到中间（最上面、最下面几份放不到中间，就停在顶上或底下，照样看得到）。
+   焦点放在书架本身，不放在那一行：Safari 会给那一行画一圈焦点框 */
+function centerSeen(){
   const r=shL.querySelector('.row[aria-current]');if(!r)return;
   shL.scrollTop=Math.max(0,r.offsetTop+r.offsetHeight/2-shL.clientHeight/2);
-  if(focus)try{r.focus({preventScroll:true})}catch(e){}
 }
 function openSheet(){
   sh.removeAttribute('data-closing');sh.style.transform='';sh.style.transition='';
   renderShelf();
   if(!sh.open)sh.showModal();
-  centerSeen(true);
+  centerSeen();try{sh.focus({preventScroll:true})}catch(e){}
   loadShelf().then(ch=>{if(ch){updBtn();if(sh.open&&!ROWBUSY)renderShelf(true)}});
 }
 let closing=null;
