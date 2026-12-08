@@ -75,7 +75,10 @@ body.viewing #f{top:calc(48px + env(safe-area-inset-top,0px));height:calc(100% -
 .grab{width:38px;height:5px;border-radius:3px;background:#C9C6C0;margin:0 auto 8px}
 .shTop{display:flex;align-items:center;justify-content:space-between}
 #shT{margin:0;font-size:22px;font-weight:700;line-height:1.3}
-#shX{min-height:44px;margin:0;padding:0 4px;border:0;background:none;color:var(--acc);font-size:16px;font-weight:650}
+#shX,#shS{min-height:44px;margin:0;padding:0 4px;border:0;background:none;color:var(--acc);font-size:16px;font-weight:650}
+.shBtns{display:flex;align-items:center;gap:16px}
+#shS{font-weight:500}
+#shS[aria-busy]{color:var(--mut)}
 #shL{position:relative;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:2px calc(16px + env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) calc(16px + env(safe-area-inset-left,0px))}
 .gh{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:16px 6px 7px}
 .gh h2{margin:0;font-size:14.5px;font-weight:700;line-height:1.35}
@@ -116,7 +119,7 @@ body.viewing #f{top:calc(48px + env(safe-area-inset-top,0px));height:calc(100% -
 <dialog id="sh" aria-labelledby="shT" closedby="any" tabindex="-1">
   <div class="shHead" id="shHd">
     <div class="grab" aria-hidden="true"></div>
-    <div class="shTop"><h1 id="shT">书架</h1><button type="button" id="shX">完成</button></div>
+    <div class="shTop"><h1 id="shT">书架</h1><div class="shBtns"><button type="button" id="shS">Shiori</button><button type="button" id="shX">完成</button></div></div>
   </div>
   <div id="shL"></div>
 </dialog>
@@ -150,8 +153,10 @@ body.viewing #f{top:calc(48px + env(safe-area-inset-top,0px));height:calc(100% -
      正在看的那一份标出来、尽量放在中间；每份写日期和得分。点旧的一份：放进同一个 iframe，只能看——
      答题记录从它自己的 data 文件夹读、改了不存，阅读位置按那一份分开存在手机里，不能「作答完成」。
      看旧的时候顶上一条「‹ 书架｜只能看｜回到现在」；这时来了新的一份不自动换，上面出一条「新的一份到了」。
-     书架不到 2 份（BJT・TOEIC 现在）就不出按钮。 */
-const CFG=Object.assign({owner:'kyouuuuu2-cpu',repo:'Renga',branch:'claude/renga-live',poll:10000,rec:15000,quiet:20000,mediaWait:30000,label:'簿記'},window.RENGA_CFG||{});
+     书架里每份的得分：全对，或「判过的题对了几题／判了几题」，没全对时再写格子（0/1・2/7格，12/8）。
+   - Shiori（12/8）：书架顶上「Shiori」打开这一科的学习记录（私有库 claude/renga-files 分支的 shiori/<科目>.html，每次取最新的），
+     和旧讲义一样只能看。所以 12/8 起书架只要有 1 份就出按钮。 */
+const CFG=Object.assign({owner:'kyouuuuu2-cpu',repo:'Renga',branch:'claude/renga-live',files:'claude/renga-files',poll:10000,rec:15000,quiet:20000,mediaWait:30000,label:'簿記'},window.RENGA_CFG||{});
 CFG.subject=((new URLSearchParams(location.search).get('s'))||CFG.subject||'boki').replace(/[^a-z0-9_-]/gi,'')||'boki';
 const $=s=>document.querySelector(s);
 const el=(t,c)=>{const e=document.createElement(t);if(c)e.className=c;return e};
@@ -384,7 +389,7 @@ function renderShelf(keep){
     b.append(tx);
     let c=null;
     if(it.page===cur){if(it.page!==seen){c=el('span','chip now');c.textContent='现在'}}
-    else if(it.total){const ok=it.score===it.total;c=el('span','chip'+(ok?' ok':''));c.textContent=ok?'全对':it.score+'/'+it.total}
+    else if(it.total){const ok=it.score===it.total,u=Array.isArray(it.units)&&it.units[1]>it.total?it.units:null;c=el('span','chip'+(ok?' ok':''));c.textContent=ok?'全对':it.score+'/'+it.total+(u?' · '+u[0]+'/'+u[1]+'格':'')}
     if(c)b.append(c);
     b.insertAdjacentHTML('beforeend',CHEV);
     b.addEventListener('click',()=>onRow(x,b));
@@ -463,7 +468,7 @@ if(!('closedBy' in HTMLDialogElement.prototype)){
 const UI={down:false,over:false,typing:false};
 function updBtn(){
   const b=$('#shB');
-  b.hidden=!!VIEW||!CUR.page||$('#f').hidden||shelfItems().length<2;
+  b.hidden=!!VIEW||!CUR.page||$('#f').hidden||shelfItems().length<1;
   b.classList.toggle('away',UI.down||UI.over||UI.typing);
 }
 $('#shB').addEventListener('click',openSheet);
@@ -526,6 +531,32 @@ async function openOld(it){
   if(PTR&&PTR.page&&PTR.page!==CUR.page)showNb();
   return true;
 }
+/* Shiori（12/8）：这一科的学习记录，只能看。每次打开都从 claude/renga-files 取最新的；里面的链接在新窗口开 */
+async function openShiori(){
+  const it={id:'shiori',t:CFG.label+' Shiori',page:'shiori/'+CFG.subject+'.html',data:'',shiori:true};
+  const want={kind:'old',it};WANT=want;
+  const r=await gh(cpath(it.page)+'?ref='+encodeURIComponent(CFG.files),RAW);
+  if(r.status!==200)throw mkErr('unavailable','读不出来（'+r.status+'）');
+  let h=await r.text();
+  h=h.replace(/<head(\s[^>]*)?>/i,m=>m+'<base target="_blank">');
+  await syncAll().catch(()=>{});
+  if(WANT!==want)return false;
+  window.__rengaView=viewClaude(it);
+  show(inject(h,'window.claude=parent.__rengaView;'));
+  VIEW=it;setView();document.title=it.t;
+  if(PTR&&PTR.page&&PTR.page!==CUR.page)showNb();
+  return true;
+}
+$('#shS').addEventListener('click',async()=>{
+  const b=$('#shS');if(ROWBUSY)return;
+  if(VIEW&&VIEW.shiori){closeSheet();return}
+  ROWBUSY=true;b.setAttribute('aria-busy','true');b.textContent='打开中…';
+  let err='';
+  try{await openShiori()}catch(e){err=e.message||'打不开';settle()}
+  ROWBUSY=false;b.removeAttribute('aria-busy');
+  if(err){b.textContent='打不开';setTimeout(()=>{b.textContent='Shiori'},4000);return}
+  b.textContent='Shiori';closeSheet();
+});
 /* 点的那一份没打开：回到正在显示的那一份的状态（要换的新一份接着换） */
 function settle(){
   WANT=VIEW?{kind:'old',it:VIEW}:{kind:'now'};
