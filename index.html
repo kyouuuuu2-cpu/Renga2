@@ -14,23 +14,110 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <style>
-:root{--bg:#F2F2EF;--ink:#262626;--mut:#77746F;--acc:#7E4520;--ng:#A65E4E;--card:#fff;--line:rgba(0,0,0,.08)}
+:root{--bg:#F2F2EF;--ink:#262626;--mut:#66635E;--acc:#7E4520;--acc-bg:#F3E7DC;--ng:#8E4A3C;--card:#fff;--tint:#E8E6E1;--line:rgba(0,0,0,.08)}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans","Noto Sans SC",sans-serif;-webkit-text-size-adjust:100%}
+:lang(ja){font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP","PingFang SC",sans-serif}
+[hidden]{display:none!important}
 #f{position:fixed;inset:0;width:100%;height:100%;border:0;display:block;background:var(--bg)}
-#f[hidden],.box[hidden],button[hidden]{display:none}
 .box{max-width:420px;margin:0 auto;padding:56px 22px 24px}
-h1{font-size:22px;margin:0 0 10px;display:flex;align-items:center;gap:12px}
-h1 img{width:44px;height:44px;border-radius:10px}
-p{margin:8px 0}
+.box h1{font-size:22px;margin:0 0 10px;display:flex;align-items:center;gap:12px}
+.box h1 img{width:44px;height:44px;border-radius:10px}
+.box p{margin:8px 0}
 .mut{color:var(--mut);font-size:13.5px}
 .ng{color:var(--ng)}
-input{box-sizing:border-box;width:100%;font-size:16px;padding:12px 14px;border-radius:12px;border:none;box-shadow:0 0 0 1px var(--line);background:var(--card);margin:12px 0 10px}
-button{width:100%;min-height:46px;border-radius:999px;border:none;background:var(--acc);color:#fff;font-size:15px;font-weight:650;margin-top:6px}
-button:disabled{opacity:.4}
+.box input{box-sizing:border-box;width:100%;font-size:16px;padding:12px 14px;border-radius:12px;border:none;box-shadow:0 0 0 1px var(--line);background:var(--card);margin:12px 0 10px}
+.box button{width:100%;min-height:46px;border-radius:999px;border:none;background:var(--acc);color:#fff;font-size:15px;font-weight:650;margin-top:6px}
+.box button:disabled{opacity:.4}
+button{font:inherit;-webkit-tap-highlight-color:transparent}
+
+/* 书架的按钮：右下角的一颗玻璃。往下滑、讲义里开着小窗或在打字时让开 */
+#shB{position:fixed;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(34px + env(safe-area-inset-bottom,0px));z-index:20;box-sizing:border-box;width:50px;height:50px;margin:0;padding:0;display:grid;place-items:center;border-radius:25px;color:var(--ink);border:1px solid rgba(255,255,255,.75);background:rgba(255,255,255,.55);-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);box-shadow:0 8px 22px rgba(0,0,0,.16),0 0 0 1px rgba(0,0,0,.05);transition:opacity .2s,transform .2s,visibility 0s}
+#shB.away{opacity:0;visibility:hidden;transition:opacity .2s,transform .2s,visibility 0s .2s}
+@media (prefers-reduced-motion:no-preference){#shB.away{transform:translateY(24px) scale(.9)}#shB:active{transform:scale(.94)}}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){#shB{background:rgba(255,255,255,.94)}}
+
+/* 看旧的一份：顶上一条，讲义放在它下面 */
+#vbar{position:fixed;inset:0 0 auto 0;z-index:15;height:48px;padding-top:env(safe-area-inset-top,0px);display:flex;align-items:center;background:var(--bg);box-shadow:0 1px 0 var(--line)}
+body.viewing #f{top:calc(48px + env(safe-area-inset-top,0px));height:calc(100% - 48px - env(safe-area-inset-top,0px))}
+.vb{flex:0 0 96px;min-height:44px;margin:0;padding:0 12px;border:0;background:none;color:var(--acc);font-size:16px;font-weight:600;display:inline-flex;align-items:center;gap:1px}
+#vNow{justify-content:flex-end}
+#vBack{padding-left:6px}
+#vMid{flex:1;min-width:0;text-align:center;line-height:1.25}
+#vT{display:block;font-size:13.5px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#vS{display:block;font-size:11.5px;color:var(--mut)}
+#vS.ng{color:var(--ng)}
+
+/* 看旧的时候来了新的一份 */
+#nb{position:fixed;z-index:16;left:calc(12px + env(safe-area-inset-left,0px));right:calc(12px + env(safe-area-inset-right,0px));top:calc(58px + env(safe-area-inset-top,0px));display:flex;align-items:center;gap:8px;padding:10px 6px 10px 16px;border-radius:16px;background:#262626;color:#fff;box-shadow:0 10px 28px rgba(0,0,0,.25)}
+.nbT{flex:1;min-width:0;line-height:1.35}
+.nbT b{display:block;font-size:14px;font-weight:650}
+#nbS{display:block;font-size:12.5px;color:rgba(255,255,255,.78);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#nbGo{flex:0 0 auto;min-height:34px;margin:0;padding:0 16px;border:0;border-radius:999px;background:#fff;color:#262626;font-size:14px;font-weight:650}
+#nbX{flex:0 0 auto;width:40px;height:40px;margin:0;padding:0;border:0;background:none;color:rgba(255,255,255,.78);display:grid;place-items:center}
+
+/* 书架：从下面拉出来的一张（dialog，showModal） */
+#sh{position:fixed;inset:auto 0 0 0;box-sizing:border-box;width:100%;max-width:none;height:calc(100% - 54px - env(safe-area-inset-top,0px));max-height:none;margin:0;padding:0;border:0;border-radius:22px 22px 0 0;background:var(--bg);color:var(--ink);box-shadow:0 -10px 34px rgba(0,0,0,.18);overflow:hidden;overscroll-behavior:contain;
+  opacity:0;transition-property:opacity,transform;transition-duration:.28s;transition-timing-function:cubic-bezier(.2,.8,.2,1)}
+/* 进来用 @starting-style；出去先加 data-closing 滑下去，再 close()（所以不过渡 display/overlay：关了马上就不挡手） */
+#sh[open]{display:flex;flex-direction:column}
+#sh[open]:not([data-closing]){opacity:1}
+@starting-style{#sh[open]:not([data-closing]){opacity:0}}
+@media (prefers-reduced-motion:no-preference){
+  #sh{opacity:1;transform:translateY(100%)}
+  #sh[open]:not([data-closing]){transform:none}
+  @starting-style{#sh[open]:not([data-closing]){opacity:1;transform:translateY(100%)}}
+}
+@media (prefers-reduced-motion:reduce){#sh{transition-duration:.1s}}
+#sh::backdrop{background:rgba(0,0,0,0);overflow:hidden;overscroll-behavior:contain;transition:background-color .28s}
+#sh[open]:not([data-closing])::backdrop{background:rgba(0,0,0,.28)}
+@starting-style{#sh[open]:not([data-closing])::backdrop{background:rgba(0,0,0,0)}}
+.shHead{flex:0 0 auto;padding:8px 18px 4px 20px;touch-action:none;cursor:grab}
+.grab{width:38px;height:5px;border-radius:3px;background:#C9C6C0;margin:0 auto 8px}
+.shTop{display:flex;align-items:center;justify-content:space-between}
+#shT{margin:0;font-size:22px;font-weight:700;line-height:1.3}
+#shX{min-height:44px;margin:0;padding:0 4px;border:0;background:none;color:var(--acc);font-size:16px;font-weight:650}
+#shL{position:relative;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:2px calc(16px + env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) calc(16px + env(safe-area-inset-left,0px))}
+.gh{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:16px 6px 7px}
+.gh h2{margin:0;font-size:14.5px;font-weight:700;line-height:1.35}
+.gh span{flex:0 0 auto;font-size:12.5px;color:var(--mut)}
+.card{list-style:none;margin:0;padding:0;background:var(--card);border-radius:16px;overflow:hidden;box-shadow:0 0 0 1px rgba(0,0,0,.05)}
+.card li+li{border-top:1px solid rgba(0,0,0,.06)}
+.row{width:100%;min-height:52px;margin:0;padding:8px 10px 8px 16px;border:0;background:none;color:inherit;text-align:left;display:flex;align-items:center;gap:10px}
+.row:active{background:#ECEAE5}
+.row[aria-current]{background:#FAF3EC;box-shadow:inset 3px 0 0 var(--acc)}
+.row:focus-visible{outline:2px solid var(--acc);outline-offset:-2px}
+.tx{flex:1;min-width:0}
+.t{display:block;font-size:15px;line-height:1.4}
+.d{display:block;font-size:12.5px;line-height:1.4;color:var(--mut);margin-top:1px}
+.d .on{color:var(--acc);font-weight:650}
+.d.ng{color:var(--ng)}
+.chip{flex:0 0 auto;padding:2px 9px;border-radius:999px;font-size:12.5px;font-weight:650;line-height:1.5;background:var(--tint);color:var(--ink);font-variant-numeric:tabular-nums}
+.chip.ok{background:#E6EFE8;color:#3F6450}
+.chip.now{background:var(--acc-bg);color:var(--acc)}
+.chev{flex:0 0 auto;color:#8F8B85}
+#shF{margin:0;padding-top:14px;text-align:center;font-size:12.5px;color:var(--mut)}
 </style>
 </head>
 <body>
 <iframe id="f" title="讲义" allow="clipboard-write" hidden></iframe>
+<header id="vbar" hidden>
+  <button type="button" class="vb" id="vBack"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>书架</button>
+  <div id="vMid"><span id="vT"></span><span id="vS">只能看</span></div>
+  <button type="button" class="vb" id="vNow">回到现在</button>
+</header>
+<div id="nb" role="status" hidden>
+  <div class="nbT"><b>新的一份到了</b><span id="nbS"></span></div>
+  <button type="button" id="nbGo">去看</button>
+  <button type="button" id="nbX" aria-label="关掉这一条"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+</div>
+<button type="button" id="shB" aria-label="书架" hidden><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="4.5" height="16" rx="1"/><rect x="10" y="4" width="4.5" height="16" rx="1"/><path d="M16.6 5.6l3.2-.9 3 14.6-3.2.9z"/></svg></button>
+<dialog id="sh" aria-labelledby="shT" closedby="any">
+  <div class="shHead" id="shHd">
+    <div class="grab" aria-hidden="true"></div>
+    <div class="shTop"><h1 id="shT">书架</h1><button type="button" id="shX">完成</button></div>
+  </div>
+  <div id="shL"></div>
+</dialog>
 <section class="box" id="boot">
   <h1><img src="icons/icon-192.png" alt="">簿記</h1>
   <p id="bootM" class="mut">连接中…</p>
@@ -56,10 +143,16 @@ button:disabled{opacity:.4}
        comments.sendToClaude               → 先把记录都传上去，再在收件箱 PR（inbox）下面留一条评论，叫醒 Claude
    讲义里写的录音（"au/….mp3" 这类相对路径）从私有库里讲义旁边取，存进手机的缓存，换成 blob 网址再放进 iframe。
    所以讲义模板一行都不用改，同一份 HTML 在 Artifact 和这里都能用。
-   科目：网址的 ?s= ，没有就用 window.RENGA_CFG.subject（bjt/、toeic/ 文件夹里的壳由 make_apps.py 生成），再没有就是 boki。 */
+   科目：网址的 ?s= ，没有就用 window.RENGA_CFG.subject（bjt/、toeic/ 文件夹里的壳由 make_apps.py 生成），再没有就是 boki。
+   - 书架（12/8）：live/<科目>.shelf.json 按课程顺序列出这一科的每一份（旧的在上）。右下角的玻璃按钮拉出书架，
+     正在看的那一份放在中间、标出来；每份写日期和得分。点旧的一份：放进同一个 iframe，只能看——
+     答题记录从它自己的 data 文件夹读、改了不存，阅读位置按那一份分开存在手机里，不能「作答完成」。
+     看旧的时候顶上一条「‹ 书架｜只能看｜回到现在」；这时来了新的一份不自动换，上面出一条「新的一份到了」。
+     书架不到 2 份（BJT・TOEIC 现在）就不出按钮。 */
 const CFG=Object.assign({owner:'kyouuuuu2-cpu',repo:'Renga',branch:'claude/renga-live',poll:10000,rec:15000,quiet:20000,mediaWait:30000,label:'簿記'},window.RENGA_CFG||{});
 CFG.subject=((new URLSearchParams(location.search).get('s'))||CFG.subject||'boki').replace(/[^a-z0-9_-]/gi,'')||'boki';
 const $=s=>document.querySelector(s);
+const el=(t,c)=>{const e=document.createElement(t);if(c)e.className=c;return e};
 const API='https://api.github.com',TKEY='renga.tk',PKEY=n=>'renga.pend.'+CFG.subject+'.'+n;
 const tk=()=>localStorage.getItem(TKEY)||'';
 const enc=p=>p.split('/').map(encodeURIComponent).join('/');
@@ -68,6 +161,7 @@ const refq='?ref='+encodeURIComponent(CFG.branch);
 const b64e=s=>{const b=new TextEncoder().encode(s);let x='';for(let i=0;i<b.length;i+=32768)x+=String.fromCharCode.apply(null,b.subarray(i,i+32768));return btoa(x)};
 const b64d=s=>new TextDecoder().decode(Uint8Array.from(atob(String(s).replace(/\s/g,'')),c=>c.charCodeAt(0)));
 const mkErr=(code,msg)=>{const e=new Error(msg||code);e.code=code;return e};
+const RAW={headers:{'Accept':'application/vnd.github.raw+json'}};
 
 async function gh(path,o){
   o=o||{};
@@ -80,6 +174,13 @@ async function gh(path,o){
   if(r.status===429||(r.status===403&&r.headers.get('X-RateLimit-Remaining')==='0'))throw mkErr('rate_limited','太频繁，等一会儿');
   if(r.status===403)throw mkErr('not_granted','令牌没有这个权限');
   return r;
+}
+/* 读一个 JSON 文件：没有 → null */
+async function getJson(p){
+  const r=await gh(cpath(p)+refq);
+  if(r.status===404)return null;
+  if(r.status!==200)throw mkErr('unavailable','读取失败（'+r.status+'）');
+  const j=await r.json();try{return JSON.parse(b64d(j.content))}catch(e){return null}
 }
 
 /* ===== 答题记录：先记在手机里，按间隔传到 GitHub（每次传是一个 commit） ===== */
@@ -138,10 +239,11 @@ function ref(n){return{
 
 /* ===== 阅读位置只存在这台手机里，不传 GitHub（12/8 本人定）。以前没传上去、留在手机里的那份接着用 ===== */
 const LKEY=n=>'renga.local.'+CFG.subject+'.'+n;
+const lget=k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}};
 function localRef(n){return{
   async get(){
-    let v=null;try{v=JSON.parse(localStorage.getItem(LKEY(n))||'null')}catch(e){}
-    if(v==null){try{const o=JSON.parse(localStorage.getItem(PKEY(n))||'null');if(o&&o.data){v=o.data;localStorage.setItem(LKEY(n),JSON.stringify(v))}}catch(e){}localStorage.removeItem(PKEY(n))}
+    let v=lget(LKEY(n));
+    if(v==null){const o=lget(PKEY(n));if(o&&o.data){v=o.data;try{localStorage.setItem(LKEY(n),JSON.stringify(v))}catch(e){}}localStorage.removeItem(PKEY(n))}
     return{exists:v!=null,data:()=>v==null?null:JSON.parse(JSON.stringify(v))};
   },
   async set(v){try{localStorage.setItem(LKEY(n),JSON.stringify(v))}catch(e){throw mkErr('unavailable','手机里存不下')}}
@@ -150,6 +252,8 @@ const docRef=n=>/^pos/.test(n)?localRef(n):ref(n);
 
 /* ===== 现在这一份、状态行、换下一份 ===== */
 let PTR=null,ETAG='',CUR={page:'',rev:''},LAST=Date.now(),pollT=0,swapT=0;
+/* VIEW：正在看的旧的一份（书架里的那一项；null＝现在这一份）。WANT：最后点的是哪一份——晚到的那一份不放上来 */
+let VIEW=null,WANT={kind:'now'};
 const SCB=new Set();
 const stSnap=()=>{const s=PTR&&PTR.status;return{exists:!!(s&&s.text),data:()=>s?Object.assign({},s):null}};
 async function poll(){
@@ -164,9 +268,13 @@ async function poll(){
 }
 function onPtr(){
   SCB.forEach(cb=>{try{cb(stSnap())}catch(e){}});
-  if(PTR.page&&(PTR.page!==CUR.page||String(PTR.rev||'')!==CUR.rev))swap();
+  if(PTR.page&&(PTR.page!==CUR.page||String(PTR.rev||'')!==CUR.rev)){
+    if(VIEW){if(PTR.page!==CUR.page)showNb()}   /* 正在看旧的：不换页，上面出一条 */
+    else swap();
+  }
+  if(PTR.page!==SHPAGE){SHPAGE=PTR.page;loadShelf().then(shelfUI)}else shelfUI();
 }
-function swap(){clearTimeout(swapT);if(!CUR.page||document.hidden||Date.now()-LAST>=CFG.quiet)return loadPage();swapT=setTimeout(swap,3000)}
+function swap(){clearTimeout(swapT);if(VIEW)return;if(!CUR.page||document.hidden||Date.now()-LAST>=CFG.quiet)return loadPage();swapT=setTimeout(swap,3000)}
 
 /* ===== 录音（12/8）：讲义里写的相对路径（"au/….mp3"）从私有库里讲义旁边取，存进手机的缓存（文件名带内容的哈希，
    取一次就够），换成 blob 网址再放进 iframe。取不到的不换：讲义自己会退回 iPhone 朗读 ===== */
@@ -197,26 +305,277 @@ async function withMedia(h,p,onStep){
   return h.replace(MEDIA_RE,(m,q,rel)=>map[rel]?q+map[rel]+q:m);
 }
 
-let LOADING='';
-async function loadPage(){
-  const p=PTR.page,rev=String(PTR.rev||''),key=p+'#'+rev;
-  if(LOADING===key)return;LOADING=key;
-  try{
-    const r=await gh(cpath(p)+refq,{headers:{'Accept':'application/vnd.github.raw+json'}});
-    if(r.status!==200)throw mkErr('unavailable','讲义读不出来（'+r.status+'）');
-    let h=await r.text();
-    h=await withMedia(h,p,(i,n)=>{if(!CUR.page)bootMsg('载入录音 '+i+'/'+n+'…（第一次要一会儿，之后存在手机里）',false)});
-    h=h.replace(/<head(\s[^>]*)?>/i,m=>m+'<script>window.claude=parent.__rengaClaude;<\/script>');
-    await syncAll().catch(()=>{});
-    SCB.clear();
-    const f=$('#f');f.srcdoc=h;f.hidden=false;$('#boot').hidden=true;$('#setup').hidden=true;
-    CUR={page:p,rev};document.title=PTR.title||CFG.label;
-  }catch(e){if(!CUR.page)bootMsg(e.message+'。',true)}
-  finally{if(LOADING===key)LOADING=''}
+/* 讲义一开头先拿到 window.claude */
+function inject(h,js){
+  const tag='<script>'+js+'<\/script>';let done=false;
+  const r=h.replace(/<head(\s[^>]*)?>/i,m=>{done=true;return m+tag});
+  if(done)return r;
+  const m=h.match(/<!doctype[^>]*>/i);
+  return m?h.replace(m[0],m[0]+tag):tag+h;
 }
+function show(h){SCB.clear();const f=$('#f');f.srcdoc=h;f.hidden=false;$('#boot').hidden=true;$('#setup').hidden=true}
+
+/* 现在这一份：放好了回 ''，放不了回原因 */
+let LOADING='',LOADP=null;
+function loadPage(){
+  const p=PTR.page,rev=String(PTR.rev||''),key=p+'#'+rev;
+  if(LOADING===key&&LOADP)return LOADP;
+  LOADING=key;
+  LOADP=(async()=>{
+    try{
+      const r=await gh(cpath(p)+refq,RAW);
+      if(r.status!==200)throw mkErr('unavailable','讲义读不出来（'+r.status+'）');
+      let h=await r.text();
+      h=await withMedia(h,p,(i,n)=>{if(!CUR.page)bootMsg('载入录音 '+i+'/'+n+'…（第一次要一会儿，之后存在手机里）',false)});
+      h=inject(h,'window.claude=parent.__rengaClaude;');
+      await syncAll().catch(()=>{});
+      if(WANT.kind!=='now')return '';   /* 等的时候又点了一份旧的 */
+      show(h);CUR={page:p,rev};VIEW=null;setView();
+      document.title=PTR.title||CFG.label;
+      return '';
+    }catch(e){if(!CUR.page)bootMsg(e.message+'。',true);return e.message||'打不开'}
+    finally{if(LOADING===key){LOADING='';LOADP=null}}
+  })();
+  return LOADP;
+}
+
+/* ===== 书架 ===== */
+let SHELF=null,SHETAG='',SHPAGE=null;
+async function loadShelf(){   /* 变了 → true */
+  try{
+    const r=await gh(cpath('live/'+CFG.subject+'.shelf.json')+refq,{headers:SHETAG?{'If-None-Match':SHETAG}:{}});
+    if(r.status===200){const j=await r.json();SHELF=JSON.parse(b64d(j.content));SHETAG=r.headers.get('ETag')||'';return true}
+    if(r.status===404){const ch=SHELF!=null;SHELF=null;SHETAG='';return ch}
+  }catch(e){}
+  return false;
+}
+/* 按课程顺序摊平：[{g:组名, it:{id,t,page,data,rec,date,score,total}}]；指针指的那一份不在书架上，就接在最后 */
+function shelfItems(){
+  const xs=[];
+  ((SHELF&&SHELF.groups)||[]).forEach(g=>(g.items||[]).forEach(it=>{if(it&&it.page)xs.push({g:g.t||'',it})}));
+  if(PTR&&PTR.page&&!xs.some(x=>x.it.page===PTR.page))
+    xs.push({g:xs.length?xs[xs.length-1].g:CFG.label,it:{id:'',t:PTR.title||'现在这一份',page:PTR.page}});
+  return xs;
+}
+const ZH=/[这们讲补总览哪里做份简记账挡错题扫义练复测还对发习页问时过说]/;
+const langOf=s=>ZH.test(s||'')?'zh-CN':'ja';
+const CHEV='<svg class="chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
+const viewedPage=()=>VIEW?VIEW.page:CUR.page;
+const sh=$('#sh'),shL=$('#shL');
+let shHalf=0,ROWBUSY=false;
+function renderShelf(keep){
+  const st=shL.scrollTop,xs=shelfItems(),seen=viewedPage(),cur=PTR&&PTR.page;
+  shL.textContent='';
+  let ul=null,g=null,cnt=null,n=0;
+  xs.forEach(x=>{
+    if(!ul||x.g!==g){
+      g=x.g;n=0;
+      const hd=el('div','gh'),h2=el('h2');h2.textContent=g;h2.lang=langOf(g);cnt=el('span');hd.append(h2,cnt);
+      ul=el('ul','card');shL.append(hd,ul);
+    }
+    cnt.textContent=(++n)+' 份';
+    const it=x.it,li=el('li'),b=el('button','row'),tx=el('span','tx'),t=el('span','t');
+    b.type='button';t.textContent=it.t||it.id;t.lang=langOf(it.t);tx.append(t);
+    const d=el('span','d');if(it.date)d.textContent=it.date;
+    if(it.page===seen){b.setAttribute('aria-current','true');const on=el('span','on');on.textContent=(it.date?' · ':'')+'正在看';d.append(on)}
+    if(d.textContent)tx.append(d);
+    b.append(tx);
+    let c=null;
+    if(it.page===cur){c=el('span','chip now');c.textContent='现在'}
+    else if(it.total){const ok=it.score===it.total;c=el('span','chip'+(ok?' ok':''));c.textContent=ok?'全对':it.score+'/'+it.total}
+    if(c)b.append(c);
+    b.insertAdjacentHTML('beforeend',CHEV);
+    b.addEventListener('click',()=>onRow(x,b));
+    li.append(b);ul.append(li);
+  });
+  const f=el('p');f.id='shF';f.textContent='新的一份会接在这里';if(shHalf)f.style.minHeight=shHalf+'px';shL.append(f);
+  if(keep)shL.scrollTop=st;
+}
+/* 正在看的那一份放到中间：最后一份下面也留出半屏，所以它也能在中间 */
+function centerSeen(focus){
+  shHalf=Math.round(shL.clientHeight/2);$('#shF').style.minHeight=shHalf+'px';
+  const r=shL.querySelector('.row[aria-current]');if(!r)return;
+  shL.scrollTop=Math.max(0,r.offsetTop+r.offsetHeight/2-shL.clientHeight/2);
+  if(focus)try{r.focus({preventScroll:true})}catch(e){}
+}
+function openSheet(){
+  sh.removeAttribute('data-closing');sh.style.transform='';sh.style.transition='';
+  renderShelf();
+  if(!sh.open)sh.showModal();
+  centerSeen(true);
+  loadShelf().then(ch=>{if(ch){updBtn();if(sh.open&&!ROWBUSY)renderShelf(true)}});
+}
+let closing=null;
+function closeSheet(){
+  if(!sh.open)return Promise.resolve();
+  if(closing)return closing;
+  sh.style.transition='';sh.setAttribute('data-closing','');sh.style.transform='';
+  const ms=matchMedia('(prefers-reduced-motion: reduce)').matches?110:290;
+  closing=new Promise(r=>setTimeout(r,ms)).then(()=>{closing=null;if(sh.hasAttribute('data-closing')){sh.removeAttribute('data-closing');sh.close()}});
+  return closing;
+}
+function shelfUI(){updBtn();if(sh.open&&!ROWBUSY)renderShelf(true)}
+function rowNote(b,s,bad){
+  let d=b.querySelector('.d');
+  if(!d){d=el('span','d');b.querySelector('.tx').append(d)}
+  d.textContent=s;d.classList.toggle('ng',!!bad);
+}
+async function onRow(x,b){
+  if(ROWBUSY)return;
+  const it=x.it;
+  if(it.page===viewedPage()){closeSheet();return}
+  ROWBUSY=true;b.setAttribute('aria-busy','true');rowNote(b,'打开中…');
+  let err='';
+  try{err=(PTR&&it.page===PTR.page)?await backToNow():(await openOld(it),'')}
+  catch(e){err=e.message||'打不开';settle()}
+  ROWBUSY=false;b.removeAttribute('aria-busy');
+  if(err){rowNote(b,'打不开：'+err,true);return}
+  closeSheet();
+}
+sh.addEventListener('cancel',e=>{e.preventDefault();closeSheet()});
+$('#shX').addEventListener('click',()=>closeSheet());
+/* Safari 还没有 closedby：点书架外面（上面暗的那一块）也关 */
+if(!('closedBy' in HTMLDialogElement.prototype)){
+  const out=e=>{const r=sh.getBoundingClientRect();return e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom};
+  let po=false;
+  sh.addEventListener('pointerdown',e=>{po=out(e)});
+  sh.addEventListener('pointerup',e=>{if(po&&out(e))closeSheet();po=false});
+}
+/* 按住顶上那一块往下拉，也能关 */
+(()=>{
+  const hd=$('#shHd');let id=null,y0=0,t0=0,dy=0,drag=false;
+  hd.addEventListener('pointerdown',e=>{if(!e.isPrimary||e.button>0)return;id=e.pointerId;y0=e.clientY;t0=e.timeStamp;dy=0;drag=false});
+  hd.addEventListener('pointermove',e=>{
+    if(e.pointerId!==id)return;dy=e.clientY-y0;
+    if(!drag&&dy>8){drag=true;try{hd.setPointerCapture(id)}catch(x){}sh.style.transition='none'}
+    if(drag)sh.style.transform='translateY('+Math.max(0,dy)+'px)';
+  });
+  const end=e=>{
+    if(e.pointerId!==id)return;id=null;if(!drag)return;drag=false;
+    const v=dy/Math.max(1,e.timeStamp-t0);
+    if(dy>110||(dy>40&&v>.6))closeSheet();
+    else{sh.style.transition='';sh.style.transform=''}
+  };
+  hd.addEventListener('pointerup',end);hd.addEventListener('pointercancel',end);
+})();
+
+/* 右下角的按钮：书架有 2 份以上、在看现在这一份时才有；往下滑、讲义里开着小窗（计算器、查词）或在打字时让开 */
+const UI={down:false,over:false,typing:false};
+function updBtn(){
+  const b=$('#shB');
+  b.hidden=!!VIEW||!CUR.page||$('#f').hidden||shelfItems().length<2;
+  b.classList.toggle('away',UI.down||UI.over||UI.typing);
+}
+$('#shB').addEventListener('click',openSheet);
+
+/* ===== 看旧的一份：只能看 ===== */
+function setView(){
+  const v=!!VIEW;
+  document.body.classList.toggle('viewing',v);
+  $('#vbar').hidden=!v;
+  if(v){const t=$('#vT');t.textContent=VIEW.t||'';t.lang=langOf(VIEW.t);vNote('')}
+  else hideNb();
+  updBtn();
+}
+let vNoteT=0;
+function vNote(s){const e=$('#vS');clearTimeout(vNoteT);e.textContent=s||'只能看';e.classList.toggle('ng',!!s);if(s)vNoteT=setTimeout(()=>vNote(''),5000)}
+/* 旧的一份用的 window.claude：答题记录从它自己的 data 文件夹读，set 不存；阅读位置按那一份分开存在手机里 */
+function viewClaude(it){
+  const own=it.data==='data/'+CFG.subject;   /* GitHub 以后的讲义：阅读位置和它当时用的是同一个 */
+  const VK=n=>'renga.local.'+CFG.subject+'.v.'+(it.id||it.page)+'.'+n;
+  const got=new Map();
+  const read=n=>{
+    if(/^pos/.test(n)){let v=lget(VK(n));if(v==null&&own)v=lget(LKEY(n));return Promise.resolve(v)}
+    if(!got.has(n))got.set(n,getJson((it.data||'data/'+CFG.subject)+'/'+n+'.json').catch(e=>{got.delete(n);throw e}));
+    return got.get(n);
+  };
+  const r=n=>({
+    async get(){const v=await read(n);return{exists:v!=null,data:()=>v==null?null:JSON.parse(JSON.stringify(v))}},
+    async set(v){if(/^pos/.test(n))try{localStorage.setItem(VK(n),JSON.stringify(v))}catch(e){}}
+  });
+  const db={
+    collection(){return{doc:n=>r(String(n))}},
+    doc(p){
+      if(p==='status/now')return{onSnapshot(cb){setTimeout(()=>cb({exists:false,data:()=>null}),0);return()=>{}}};
+      return r(String(p).replace(/\//g,'_'));
+    }
+  };
+  const cm={async canSendToClaude(){return 'off'},async anchorFor(){return{}},async sendToClaude(){throw mkErr('claude_unavailable','旧的讲义只能看')}};
+  return{async use(n){
+    if(n==='db')return db;
+    if(n==='user')return{async id(){return 'gh'}};
+    if(n==='comments')return cm;
+    throw mkErr('capability_disabled');
+  }};
+}
+const OLDH=new Map();
+async function openOld(it){
+  const want={kind:'old',it};WANT=want;
+  let h=OLDH.get(it.page);
+  if(h==null){
+    const r=await gh(cpath(it.page)+refq,RAW);
+    if(r.status!==200)throw mkErr('unavailable','读不出来（'+r.status+'）');
+    h=await r.text();OLDH.set(it.page,h);
+  }
+  h=await withMedia(h,it.page);
+  await syncAll().catch(()=>{});
+  if(WANT!==want)return false;
+  window.__rengaView=viewClaude(it);
+  show(inject(h,'window.claude=parent.__rengaView;'));
+  VIEW=it;setView();document.title=it.t||CFG.label;
+  if(PTR&&PTR.page&&PTR.page!==CUR.page)showNb();
+  return true;
+}
+/* 点的那一份没打开：回到正在显示的那一份的状态（要换的新一份接着换） */
+function settle(){
+  WANT=VIEW?{kind:'old',it:VIEW}:{kind:'now'};
+  if(!VIEW&&PTR&&PTR.page&&(PTR.page!==CUR.page||String(PTR.rev||'')!==CUR.rev))swap();
+}
+async function backToNow(){
+  WANT={kind:'now'};hideNb();
+  const err=await loadPage();
+  if(err)settle();
+  return err;
+}
+let NBX='';
+function showNb(){if(!VIEW||!PTR||!PTR.page||NBX===PTR.page)return;const s=$('#nbS');s.textContent=PTR.title||'';s.lang=langOf(PTR.title);$('#nb').hidden=false}
+function hideNb(){$('#nb').hidden=true}
+$('#vBack').addEventListener('click',openSheet);
+$('#vNow').addEventListener('click',async()=>{
+  const b=$('#vNow');if(b.disabled)return;b.disabled=true;vNote('');$('#vS').textContent='回去中…';
+  const err=await backToNow();
+  b.disabled=false;if(err)vNote('回不去：'+err);
+});
+$('#nbGo').addEventListener('click',async()=>{const err=await backToNow();if(err)vNote('回不去：'+err)});
+$('#nbX').addEventListener('click',()=>{NBX=PTR?PTR.page:'';hideNb()});
+document.addEventListener('touchstart',()=>{},{passive:true});   /* iPhone 上按下去有反应（:active） */
+
 $('#f').addEventListener('load',()=>{
-  try{const w=$('#f').contentWindow,mark=()=>{LAST=Date.now()};
-    ['pointerdown','touchstart','keydown','input','scroll'].forEach(t=>w.document.addEventListener(t,mark,{capture:true,passive:true}))}catch(e){}
+  UI.down=UI.over=UI.typing=false;
+  try{
+    const w=$('#f').contentWindow,d=w.document,mark=()=>{LAST=Date.now()};
+    ['pointerdown','touchstart','keydown','input','scroll'].forEach(t=>d.addEventListener(t,mark,{capture:true,passive:true}));
+    /* 往下滑让开，往上滑回来（左右翻页不算） */
+    const tops=new WeakMap();
+    d.addEventListener('scroll',e=>{
+      const s=e.target===d?(d.scrollingElement||d.documentElement):e.target;
+      if(!s||typeof s.scrollTop!=='number')return;
+      const y=s.scrollTop,p=tops.has(s)?tops.get(s):y;tops.set(s,y);
+      if(Math.abs(y-p)<4)return;
+      const down=y>p&&y>40;if(down!==UI.down){UI.down=down;updBtn()}
+    },{capture:true,passive:true});
+    /* 讲义里开着小窗（计算器、查词、声音）：按钮会挡住小窗下面的键，让开 */
+    let raf=0;
+    const ov=()=>{raf=0;let o;try{o=!!d.querySelector(':popover-open,.sheet.open,dialog[open]')}catch(x){o=!!d.querySelector('.sheet.open,dialog[open]')}if(o!==UI.over){UI.over=o;updBtn()}};
+    d.addEventListener('toggle',()=>{if(!raf)raf=requestAnimationFrame(ov)},true);
+    new MutationObserver(()=>{if(!raf)raf=requestAnimationFrame(ov)}).observe(d.documentElement,{subtree:true,attributes:true,attributeFilter:['class','open']});
+    /* 在打字：键盘上面那一块别挡 */
+    const field=t=>!!(t&&t.matches&&t.matches('input:not([type=button]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=submit]),textarea,select,[contenteditable]:not([contenteditable=false])'));
+    const ty=()=>{const v=field(d.activeElement);if(v!==UI.typing){UI.typing=v;updBtn()}};
+    d.addEventListener('focusin',ty,true);
+    d.addEventListener('focusout',()=>setTimeout(ty,0),true);
+  }catch(e){}
+  updBtn();
 });
 
 /* ===== 给讲义的 window.claude（和 Artifact 的写法一样） ===== */
@@ -246,9 +605,15 @@ window.__rengaClaude={async use(n){
 }};
 
 /* ===== 令牌、开头的画面 ===== */
-function bootMsg(m,retry){$('#boot').hidden=false;$('#f').hidden=true;$('#setup').hidden=true;$('#bootM').textContent=m;$('#bootM').className=retry?'ng':'mut';$('#retry').hidden=!retry}
-function showSetup(m){$('#setup').hidden=false;$('#boot').hidden=true;$('#f').hidden=true;$('#msg').textContent=m||'';$('#msg').className=m?'ng':'mut'}
-function onBadToken(){localStorage.removeItem(TKEY);clearTimeout(pollT);showSetup('令牌失效了，或者权限不够：重新贴一次。')}
+function bootMsg(m,retry){$('#boot').hidden=false;$('#f').hidden=true;$('#setup').hidden=true;$('#bootM').textContent=m;$('#bootM').className=retry?'ng':'mut';$('#retry').hidden=!retry;updBtn()}
+function showSetup(m){$('#setup').hidden=false;$('#boot').hidden=true;$('#f').hidden=true;$('#msg').textContent=m||'';$('#msg').className=m?'ng':'mut';updBtn()}
+/* 令牌失效：重新贴好以后从头载入（12/8：以前贴好了还停在这一页，要等下一份讲义才回去） */
+function onBadToken(){
+  localStorage.removeItem(TKEY);clearTimeout(pollT);clearTimeout(swapT);
+  CUR={page:'',rev:''};ETAG='';SHETAG='';SHPAGE=null;VIEW=null;WANT={kind:'now'};
+  if(sh.open){sh.removeAttribute('data-closing');sh.close()}
+  setView();showSetup('令牌失效了，或者权限不够：重新贴一次。');
+}
 $('#tkB').addEventListener('click',async()=>{
   const v=$('#tk').value.trim();if(!v)return;
   $('#tkB').disabled=true;$('#msg').className='mut';$('#msg').textContent='检查中…';
