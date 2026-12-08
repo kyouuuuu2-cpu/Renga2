@@ -1,7 +1,7 @@
 # 簿記 renga（手机 App 的外壳）
 
 这个公开库只放手机主屏幕上「簿記」App 的外壳：`index.html`、`manifest.webmanifest`、`icons/`。
-讲义和答题记录不在这里：它们在私有库 Renga 的 `claude/renga-live` 分支上，App 用你在 App 里贴的 GitHub 令牌去读写，令牌只存在那台手机的 App 里。
+讲义和答题记录不在这里：它们在私有库 Renga 的 `claude/renga-live` 分支上，App 用你在 App 里贴的 GitHub 令牌去读写，令牌只存在那台手机的 App 里。阅读位置只存在手机里，不传 GitHub。
 
 - 打开：<https://kyouuuuu2-cpu.github.io/Renga2/>，在 Safari 里「分享 → 添加到主屏幕」，以后从图标打开。
 - 换科目：网址后面加 `?s=boki`（默认）、`?s=bjt`、`?s=toeic`。
