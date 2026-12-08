@@ -51,12 +51,14 @@ button:disabled{opacity:.4}
    - live/<科目>.json 指着现在这一份：{page, rev, title, inbox, status:{text, at, busy}}。每 10 秒看一次（带 ETag），
      page/rev 变了就在「安静的时候」（20 秒没操作，或在后台）换上新的一份；status 交给讲义顶上那一行。
    - 讲义放进 iframe（srcdoc，同源），给它一个和 Artifact 一样的 window.claude：
-       db.collection(...).doc(名).get/set → data/<科目>/<名>.json（先记在手机里，最多 15 秒传一次；pos 开头的 60 秒；切后台马上传）
+       db.collection(...).doc(名).get/set → data/<科目>/<名>.json（先记在手机里，最多 15 秒传一次，切后台马上传；pos 开头的阅读位置只存在手机里）
        db.doc('status/now').onSnapshot     → live/<科目>.json 的 status
        comments.sendToClaude               → 先把记录都传上去，再在收件箱 PR（inbox）下面留一条评论，叫醒 Claude
-   所以讲义模板一行都不用改，同一份 HTML 在 Artifact 和这里都能用。 */
-const CFG=Object.assign({owner:'kyouuuuu2-cpu',repo:'Renga',branch:'claude/renga-live',poll:10000,rec:15000,quiet:20000},window.RENGA_CFG||{});
-CFG.subject=((new URLSearchParams(location.search).get('s'))||'boki').replace(/[^a-z0-9_-]/gi,'')||'boki';
+   讲义里写的录音（"au/….mp3" 这类相对路径）从私有库里讲义旁边取，存进手机的缓存，换成 blob 网址再放进 iframe。
+   所以讲义模板一行都不用改，同一份 HTML 在 Artifact 和这里都能用。
+   科目：网址的 ?s= ，没有就用 window.RENGA_CFG.subject（bjt/、toeic/ 文件夹里的壳由 make_apps.py 生成），再没有就是 boki。 */
+const CFG=Object.assign({owner:'kyouuuuu2-cpu',repo:'Renga',branch:'claude/renga-live',poll:10000,rec:15000,quiet:20000,mediaWait:30000,label:'簿記'},window.RENGA_CFG||{});
+CFG.subject=((new URLSearchParams(location.search).get('s'))||CFG.subject||'boki').replace(/[^a-z0-9_-]/gi,'')||'boki';
 const $=s=>document.querySelector(s);
 const API='https://api.github.com',TKEY='renga.tk',PKEY=n=>'renga.pend.'+CFG.subject+'.'+n;
 const tk=()=>localStorage.getItem(TKEY)||'';
@@ -165,18 +167,52 @@ function onPtr(){
   if(PTR.page&&(PTR.page!==CUR.page||String(PTR.rev||'')!==CUR.rev))swap();
 }
 function swap(){clearTimeout(swapT);if(!CUR.page||document.hidden||Date.now()-LAST>=CFG.quiet)return loadPage();swapT=setTimeout(swap,3000)}
+
+/* ===== 录音（12/8）：讲义里写的相对路径（"au/….mp3"）从私有库里讲义旁边取，存进手机的缓存（文件名带内容的哈希，
+   取一次就够），换成 blob 网址再放进 iframe。取不到的不换：讲义自己会退回 iPhone 朗读 ===== */
+const MEDIA_RE=/(["'])((?:au|audio)\/[\w.\-\/]+\.(?:mp3|m4a|aac|wav|ogg))\1/g;
+const MIME={mp3:'audio/mpeg',m4a:'audio/mp4',aac:'audio/aac',wav:'audio/wav',ogg:'audio/ogg'};
+let MEDIA=[];
+async function withMedia(h,p,onStep){
+  const rels=[...new Set(Array.from(h.matchAll(MEDIA_RE),m=>m[2]))];
+  if(!rels.length)return h;
+  const dir=p.replace(/[^\/]*$/,''),map={};let n=0,cache=null;
+  try{cache=await caches.open('renga-media')}catch(e){}
+  const one=async rel=>{
+    const type=MIME[rel.split('.').pop().toLowerCase()]||'application/octet-stream';
+    const key='https://renga.media/'+CFG.owner+'/'+CFG.repo+'/'+dir+rel;
+    let b=null;
+    try{const hit=cache&&await cache.match(key);if(hit)b=await hit.blob()}catch(e){}
+    if(!b){
+      const r=await gh(cpath(dir+rel)+refq,{headers:{'Accept':'application/vnd.github.raw'}});
+      if(r.status!==200)throw mkErr('unavailable','录音读不出来（'+r.status+'）');
+      b=new Blob([await r.arrayBuffer()],{type});
+      try{if(cache)await cache.put(key,new Response(b,{headers:{'Content-Type':type}}))}catch(e){}
+    }
+    map[rel]=URL.createObjectURL(b.type===type?b:new Blob([b],{type}));
+  };
+  const all=Promise.all(rels.map(rel=>one(rel).catch(()=>{}).then(()=>{if(onStep)onStep(++n,rels.length)})));
+  await Promise.race([all,new Promise(r=>setTimeout(r,CFG.mediaWait))]);
+  const old=MEDIA;MEDIA=Object.values(map);setTimeout(()=>old.forEach(u=>URL.revokeObjectURL(u)),60000);
+  return h.replace(MEDIA_RE,(m,q,rel)=>map[rel]?q+map[rel]+q:m);
+}
+
+let LOADING='';
 async function loadPage(){
-  const p=PTR.page,rev=String(PTR.rev||'');
+  const p=PTR.page,rev=String(PTR.rev||''),key=p+'#'+rev;
+  if(LOADING===key)return;LOADING=key;
   try{
     const r=await gh(cpath(p)+refq,{headers:{'Accept':'application/vnd.github.raw+json'}});
     if(r.status!==200)throw mkErr('unavailable','讲义读不出来（'+r.status+'）');
     let h=await r.text();
+    h=await withMedia(h,p,(i,n)=>{if(!CUR.page)bootMsg('载入录音 '+i+'/'+n+'…（第一次要一会儿，之后存在手机里）',false)});
     h=h.replace(/<head(\s[^>]*)?>/i,m=>m+'<script>window.claude=parent.__rengaClaude;<\/script>');
     await syncAll().catch(()=>{});
     SCB.clear();
     const f=$('#f');f.srcdoc=h;f.hidden=false;$('#boot').hidden=true;$('#setup').hidden=true;
-    CUR={page:p,rev};document.title=PTR.title||'簿記';
+    CUR={page:p,rev};document.title=PTR.title||CFG.label;
   }catch(e){if(!CUR.page)bootMsg(e.message+'。',true)}
+  finally{if(LOADING===key)LOADING=''}
 }
 $('#f').addEventListener('load',()=>{
   try{const w=$('#f').contentWindow,mark=()=>{LAST=Date.now()};
@@ -197,7 +233,7 @@ const CMT={
   async sendToClaude(o){
     try{await syncAll()}catch(e){throw mkErr('save_failed','记录没传上 GitHub')}
     if(!PTR||!PTR.inbox)throw mkErr('claude_unavailable');
-    const r=await gh('/repos/'+CFG.owner+'/'+CFG.repo+'/issues/'+PTR.inbox+'/comments',{method:'POST',body:{body:String((o&&o.text)||'作答完成')}});
+    const r=await gh('/repos/'+CFG.owner+'/'+CFG.repo+'/issues/'+PTR.inbox+'/comments',{method:'POST',body:{body:String((o&&o.text)||'作答完成')+'\n\n（App・'+CFG.subject+'）'}});
     if(r.status!==201)throw mkErr('claude_unavailable','留评论失败（'+r.status+'）');
     return{ok:true};
   }
