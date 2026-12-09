@@ -33,21 +33,39 @@ iframe.fr{position:fixed;inset:0;width:100%;height:100%;border:0;display:block;b
 .box button{width:100%;min-height:46px;border-radius:999px;border:none;background:var(--acc);color:#fff;font-size:15px;font-weight:650;margin-top:6px}
 .box button:disabled{opacity:.4}
 button{font:inherit;-webkit-tap-highlight-color:transparent}
+/* 图标（12/9）：和讲义模板同一套线条图标（24 格、2px 线、圆头、颜色跟字走）。小按钮只放图标（写 aria-label），
+   要交出去的大按钮＝图标＋字 */
+.ic{flex:none;display:block;pointer-events:none}
+.box button{display:flex;align-items:center;justify-content:center;gap:7px}
 
 /* 书架的按钮：右下角的一颗玻璃。往下滑、讲义里开着小窗或在打字时让开 */
-#shB{position:fixed;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(34px + env(safe-area-inset-bottom,0px));z-index:20;box-sizing:border-box;width:50px;height:50px;margin:0;padding:0;display:grid;place-items:center;border-radius:25px;color:var(--ink);border:1px solid rgba(255,255,255,.75);background:rgba(255,255,255,.55);-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);box-shadow:0 8px 22px rgba(0,0,0,.16),0 0 0 1px rgba(0,0,0,.05);transition:opacity .2s,transform .2s,visibility 0s}
+#shB,#shC{position:fixed;inset:auto calc(16px + env(safe-area-inset-right,0px)) calc(34px + env(safe-area-inset-bottom,0px)) auto;z-index:20;box-sizing:border-box;width:50px;height:50px;margin:0;padding:0;display:grid;place-items:center;border-radius:25px;color:var(--ink);border:1px solid rgba(255,255,255,.75);background:rgba(255,255,255,.55);-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);box-shadow:0 8px 22px rgba(0,0,0,.16),0 0 0 1px rgba(0,0,0,.05);overflow:visible}
+#shB{transition:opacity .2s,transform .2s,visibility 0s}
 #shB.away{opacity:0;visibility:hidden;transition:opacity .2s,transform .2s,visibility 0s .2s}
 @media (prefers-reduced-motion:no-preference){#shB.away{transform:translateY(24px) scale(.9)}#shB:active{transform:scale(.94)}
   /* 第一次出现：缩一点、淡入，不是一帧冒出来 */
   @starting-style{#shB:not(.away){opacity:0;transform:scale(.85)}}}
-@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){#shB{background:rgba(255,255,255,.94)}}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){#shB,#shC{background:rgba(255,255,255,.94)}}
+/* 书架开着时，同一个位置是「收起」（12/9 本人：在哪儿开就在哪儿关，不要右上角的「完成」）。
+   它在书架（dialog）里面、用 popover 放到最上层，所以盖在书架上面、也不会被书架挡住点不到；
+   打开时书架图标转着淡出、× 转进来，收起时倒过来，最后和下面那颗书架按钮完全重合 */
+#shC:not(:popover-open){display:none}
+#shC>.ic{grid-area:1/1;transition:opacity .22s,transform .32s var(--e-ui)}
+#shC>.i2{opacity:1;transform:none}
+#shC>.i1{opacity:0;transform:rotate(-60deg) scale(.6)}
+@starting-style{#shC>.i2{opacity:0;transform:rotate(60deg) scale(.6)}#shC>.i1{opacity:1;transform:none}}
+#sh[data-closing] #shC>.i2{opacity:0;transform:rotate(60deg) scale(.6)}
+#sh[data-closing] #shC>.i1{opacity:1;transform:none}
+@media (prefers-reduced-motion:no-preference){#shC:active{transform:scale(.94)}}
+@media (prefers-reduced-motion:reduce){#shC>.ic{transition-duration:.01s}}
 
 /* 看旧的一份：顶上一条，讲义放在它下面 */
 #vbar{position:fixed;inset:0 0 auto 0;z-index:15;height:48px;padding-top:env(safe-area-inset-top,0px);display:flex;align-items:center;background:var(--bg);box-shadow:0 1px 0 var(--line)}
 iframe.fr.vw{top:calc(48px + env(safe-area-inset-top,0px));height:calc(100% - 48px - env(safe-area-inset-top,0px))}
-.vb{flex:0 0 96px;min-height:44px;margin:0;padding:0 12px;border:0;background:none;color:var(--acc);font-size:16px;font-weight:600;display:inline-flex;align-items:center;gap:1px}
-#vNow{justify-content:flex-end}
-#vBack{padding-left:6px}
+/* 左边 ×：关掉这一份、回到现在这一份（12/9：原来左「‹ 书架」右「回到现在」两个字按钮；书架在右下角，和平时一样） */
+.vb{flex:0 0 60px;height:48px;margin:0;padding:0;border:0;background:none;display:grid;place-items:center}
+.vb i{width:30px;height:30px;border-radius:50%;background:var(--tint);color:var(--mut);display:grid;place-items:center}
+#vNow:disabled i{opacity:.5}
 #vMid{flex:1;min-width:0;text-align:center;line-height:1.25}
 #vT{display:block;font-size:13.5px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #vS{display:block;font-size:11.5px;color:var(--mut)}
@@ -58,8 +76,9 @@ iframe.fr.vw{top:calc(48px + env(safe-area-inset-top,0px));height:calc(100% - 48
 .nbT{flex:1;min-width:0;line-height:1.35}
 .nbT b{display:block;font-size:14px;font-weight:650}
 #nbS{display:block;font-size:12.5px;color:rgba(255,255,255,.78);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#nbGo{flex:0 0 auto;min-height:34px;margin:0;padding:0 16px;border:0;border-radius:999px;background:#fff;color:#262626;font-size:14px;font-weight:650}
-#nbX{flex:0 0 auto;width:40px;height:40px;margin:0;padding:0;border:0;background:none;color:rgba(255,255,255,.78);display:grid;place-items:center}
+#nbGo{flex:0 0 auto;width:36px;height:36px;margin:0;padding:0;border:0;border-radius:50%;background:#fff;color:#262626;display:grid;place-items:center}
+#nbX{flex:0 0 auto;width:44px;height:44px;margin:0;padding:0;border:0;background:none;display:grid;place-items:center}
+#nbX i{width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.14);color:rgba(255,255,255,.82);display:grid;place-items:center}
 
 /* 书架：从下面拉出来的一张（dialog，showModal） */
 #sh{position:fixed;inset:auto 0 0 0;box-sizing:border-box;width:100%;max-width:none;height:calc(100% - 54px - env(safe-area-inset-top,0px));max-height:none;margin:0;padding:0;border:0;border-radius:22px 22px 0 0;background:var(--bg);color:var(--ink);box-shadow:0 -10px 34px rgba(0,0,0,.18);overflow:hidden;overscroll-behavior:contain;
@@ -82,11 +101,13 @@ iframe.fr.vw{top:calc(48px + env(safe-area-inset-top,0px));height:calc(100% - 48
 .grab{width:38px;height:5px;border-radius:3px;background:#C9C6C0;margin:0 auto 8px}
 .shTop{display:flex;align-items:center;justify-content:space-between}
 #shT{margin:0;font-size:22px;font-weight:700;line-height:1.3}
-#shX,#shS{min-height:44px;margin:0;padding:0 4px;border:0;background:none;color:var(--acc);font-size:16px;font-weight:650}
-.shBtns{display:flex;align-items:center;gap:16px}
-#shS{font-weight:500}
-#shS[aria-busy]{color:var(--mut)}
-#shL{position:relative;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:2px calc(16px + env(safe-area-inset-right,0px)) calc(16px + env(safe-area-inset-bottom,0px)) calc(16px + env(safe-area-inset-left,0px))}
+/* Shiori：和讲义里题目上的小按钮（資料・复制）一个样子：白底圆角方块、焦糖色的光 */
+#shS{position:relative;width:34px;height:34px;margin:0 2px 0 0;padding:0;border:0;border-radius:10px;background:var(--card);color:var(--ink);display:grid;place-items:center;box-shadow:0 0 0 1px rgba(126,69,32,.16),0 0 10px rgba(126,69,32,.22)}
+#shS::before{content:"";position:absolute;inset:-6px}
+#shS[aria-busy] .ic{opacity:.35}
+#shM{margin:0 0 2px;font-size:12.5px;line-height:1.4;color:var(--mut)}
+#shM.ng{color:var(--ng)}
+#shL{position:relative;flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:2px calc(16px + env(safe-area-inset-right,0px)) calc(92px + env(safe-area-inset-bottom,0px)) calc(16px + env(safe-area-inset-left,0px))}
 .gh{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin:16px 6px 7px}
 .gh h2{margin:0;font-size:14.5px;font-weight:700;line-height:1.35}
 .gh span{flex:0 0 auto;font-size:12.5px;color:var(--mut)}
@@ -113,34 +134,36 @@ iframe.fr.vw{top:calc(48px + env(safe-area-inset-top,0px));height:calc(100% - 48
 <body>
 <iframe id="f" class="fr" title="讲义" allow="clipboard-write" hidden></iframe>
 <header id="vbar" hidden>
-  <button type="button" class="vb" id="vBack"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>书架</button>
+  <button type="button" class="vb" id="vNow" aria-label="关掉，回到现在这一份"><i><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></i></button>
   <div id="vMid"><span id="vT"></span><span id="vS">只能看</span></div>
-  <button type="button" class="vb" id="vNow">回到现在</button>
+  <span class="vb" aria-hidden="true"></span>
 </header>
 <div id="nb" role="status" hidden>
   <div class="nbT"><b>新的一份到了</b><span id="nbS"></span></div>
-  <button type="button" id="nbGo">去看</button>
-  <button type="button" id="nbX" aria-label="关掉这一条"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <button type="button" id="nbGo" aria-label="去看新的一份"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+  <button type="button" id="nbX" aria-label="关掉这一条"><i><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></i></button>
 </div>
 <button type="button" id="shB" aria-label="书架" hidden><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="4.5" height="16" rx="1"/><rect x="10" y="4" width="4.5" height="16" rx="1"/><path d="M16.6 5.6l3.2-.9 3 14.6-3.2.9z"/></svg></button>
 <dialog id="sh" aria-labelledby="shT" closedby="any" tabindex="-1">
   <div class="shHead" id="shHd">
     <div class="grab" aria-hidden="true"></div>
-    <div class="shTop"><h1 id="shT">书架</h1><div class="shBtns"><button type="button" id="shS">Shiori</button><button type="button" id="shX">完成</button></div></div>
+    <div class="shTop"><h1 id="shT">书架</h1><button type="button" id="shS" aria-label="Shiori（学习记录）"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h10a1 1 0 0 1 1 1V20.5l-6-4-6 4V4.5a1 1 0 0 1 1-1z"/></svg></button></div>
+    <p id="shM" role="status" hidden></p>
   </div>
   <div id="shL"></div>
+  <button type="button" id="shC" popover="manual" aria-label="收起书架"><svg class="ic i1" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="4.5" height="16" rx="1"/><rect x="10" y="4" width="4.5" height="16" rx="1"/><path d="M16.6 5.6l3.2-.9 3 14.6-3.2.9z"/></svg><svg class="ic i2" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
 </dialog>
 <section class="box" id="boot">
   <h1><img src="icons/icon-192.png" alt="">BJT</h1>
   <p id="bootM" class="mut">连接中…</p>
-  <button type="button" id="retry" hidden>再试一次</button>
+  <button type="button" id="retry" hidden><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4.5h-4.5"/></svg>再试一次</button>
 </section>
 <section class="box" id="setup" hidden>
   <h1><img src="icons/icon-192.png" alt="">BJT</h1>
   <p>第一次打开：把 GitHub 令牌（github_pat_ 开头的那串）贴进来。</p>
   <p class="mut">令牌只存在这台手机的这个 App 里。讲义和答题记录都在私有库 Renga 里，没有令牌读不到。</p>
   <input id="tk" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="github_pat_…" aria-label="GitHub 令牌">
-  <button type="button" id="tkB">保存</button>
+  <button type="button" id="tkB"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>保存</button>
   <p id="msg" class="mut" role="status"></p>
 </section>
 <script>window.RENGA_CFG=Object.assign({subject:'bjt',label:'BJT'},window.RENGA_CFG||{});</script>
@@ -160,7 +183,7 @@ iframe.fr.vw{top:calc(48px + env(safe-area-inset-top,0px));height:calc(100% - 48
    - 书架（12/8）：live/<科目>.shelf.json 按课程顺序列出这一科的每一份；书架里倒过来排，新的在上（12/8 本人定）。右下角的玻璃按钮拉出书架，
      正在看的那一份标出来、尽量放在中间；每份写日期和得分。点旧的一份：放进同一个 iframe，只能看——
      答题记录从它自己的 data 文件夹读、改了不存，阅读位置按那一份分开存在手机里，不能「作答完成」。
-     看旧的时候顶上一条「‹ 书架｜只能看｜回到现在」；这时来了新的一份不自动换，上面出一条「新的一份到了」。
+     看旧的时候顶上一条「×｜标题・只能看」（× 回到现在这一份；12/9 起书架照样在右下角）；这时来了新的一份不自动换，上面出一条「新的一份到了」。
      书架里每份的得分：全对，或「判过的题对了几题／判了几题」，没全对时再写格子（0/1・2/7格，12/8）。
    - Shiori（12/8）：书架顶上「Shiori」打开这一科的学习记录（私有库 claude/renga-files 分支的 shiori/<科目>.html，每次取最新的），
      和旧讲义一样只能看。所以 12/8 起书架只要有 1 份就出按钮。 */
@@ -446,6 +469,8 @@ function openSheet(){
   sh.removeAttribute('data-closing');sh.style.transform='';sh.style.transition='';
   renderShelf();
   if(!sh.open)sh.showModal();
+  /* × 等书架第一帧画出来再转进来（41 行的第一帧较重，同一帧开始的话转的过程被吃掉） */
+  requestAnimationFrame(()=>{if(sh.open&&!sh.hasAttribute('data-closing'))shCOn()});
   centerSeen();try{sh.focus({preventScroll:true})}catch(e){}
   loadShelf().then(ch=>{if(ch){updBtn();if(sh.open&&!ROWBUSY)renderShelf(true)}});
 }
@@ -455,7 +480,7 @@ function closeSheet(){
   if(closing)return closing;
   sh.style.transition='';sh.setAttribute('data-closing','');sh.style.transform='';
   const ms=matchMedia('(prefers-reduced-motion: reduce)').matches?110:290;
-  closing=new Promise(r=>setTimeout(r,ms)).then(()=>{closing=null;if(sh.hasAttribute('data-closing')){sh.removeAttribute('data-closing');sh.close()}});
+  closing=new Promise(r=>setTimeout(r,ms)).then(()=>{closing=null;if(sh.hasAttribute('data-closing')){shCOff();sh.close();sh.removeAttribute('data-closing')}});
   return closing;
 }
 function shelfUI(){updBtn();if(sh.open&&!ROWBUSY)renderShelf(true)}
@@ -477,7 +502,12 @@ async function onRow(x,b){
   closeSheet();
 }
 sh.addEventListener('cancel',e=>{e.preventDefault();closeSheet()});
-$('#shX').addEventListener('click',()=>closeSheet());
+/* 右下角的「收起」（书架开着时盖在书架按钮上） */
+const shC=$('#shC');
+function shCOn(){if(!shC.showPopover)return;try{if(shC.matches(':popover-open'))shC.hidePopover();shC.showPopover()}catch(e){}}
+function shCOff(){try{if(shC.hidePopover&&shC.matches(':popover-open'))shC.hidePopover()}catch(e){}}
+sh.addEventListener('close',shCOff);
+shC.addEventListener('click',()=>closeSheet());
 /* Safari 还没有 closedby：点书架外面（上面暗的那一块）也关 */
 if(!('closedBy' in HTMLDialogElement.prototype)){
   const out=e=>{const r=sh.getBoundingClientRect();return e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom};
@@ -507,7 +537,7 @@ if(!('closedBy' in HTMLDialogElement.prototype)){
 const UI={down:false,over:false,typing:false};
 function updBtn(){
   const b=$('#shB');
-  b.hidden=!!VIEW||!CUR.page||FR.hidden||shelfItems().length<1;
+  b.hidden=!CUR.page||FR.hidden||shelfItems().length<1;   /* 12/9：看旧的一份时也在（顶上一条不再有「书架」） */
   b.classList.toggle('away',UI.down||UI.over||UI.typing);
 }
 $('#shB').addEventListener('click',openSheet);
@@ -601,13 +631,16 @@ async function openShiori(){
 $('#shS').addEventListener('click',async()=>{
   const b=$('#shS');if(ROWBUSY)return;
   if(VIEW&&VIEW.shiori){closeSheet();return}
-  ROWBUSY=true;b.setAttribute('aria-busy','true');b.textContent='打开中…';
+  ROWBUSY=true;b.setAttribute('aria-busy','true');shNote('Shiori 打开中…');
   let err='';
   try{await openShiori()}catch(e){err=e.message||'打不开';settle()}
   ROWBUSY=false;b.removeAttribute('aria-busy');
-  if(err){b.textContent='打不开';setTimeout(()=>{b.textContent='Shiori'},4000);return}
-  b.textContent='Shiori';closeSheet();
+  if(err){shNote('Shiori 打不开：'+err,true);return}
+  shNote('');closeSheet();
 });
+/* 书架标题下面的一行小字：Shiori 打开中／打不开（按钮只有图标，话写在这里；错的 5 秒后收掉） */
+let shNT=0;
+function shNote(t,bad){const e=$('#shM');clearTimeout(shNT);e.textContent=t;e.hidden=!t;e.classList.toggle('ng',!!bad);if(bad)shNT=setTimeout(()=>shNote(''),5000)}
 /* 点的那一份没打开：回到正在显示的那一份的状态（要换的新一份接着换） */
 function settle(){
   WANT=VIEW?{kind:'old',it:VIEW}:{kind:'now'};
@@ -622,7 +655,6 @@ async function backToNow(){
 let NBX='';
 function showNb(){if(!VIEW||!PTR||!PTR.page||NBX===PTR.page)return;const s=$('#nbS');s.textContent=PTR.title||'';s.lang=langOf(PTR.title);const nb=$('#nb');if(nb.hidden||nb._out)dropIn(nb)}
 function hideNb(){dropOut($('#nb'))}
-$('#vBack').addEventListener('click',openSheet);
 $('#vNow').addEventListener('click',async()=>{
   const b=$('#vNow');if(b.disabled)return;b.disabled=true;vNote('');$('#vS').textContent='回去中…';
   const err=await backToNow();
