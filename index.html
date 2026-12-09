@@ -670,7 +670,10 @@ details.grp[open] > summary::after{transform:rotate(90deg)}
 /* 更早的讲义的样子（12/9 本人：「要你决定的」全都统一）。工具箱模板做的讲义（10 份以后）已经整份换成现在的模板（网页里有
    <meta name="renga-template">）；更早的（翻页式・全屏式・分栏式、BJT 扫描①、TOEIC pp1）结构不一样，换不了模板，
    打开时在最后加这一段：颜色换成 App 的（字・灰・对错的绿和红・焦糖色；借方蓝・貸方橙・黄色划线不动），
-   🤷🏻 换成和现在一样的 ? 图标（只换显示的字，按钮本身、记录都不动）。网页文件本身不改 */
+   🤷🏻 换成和现在一样的 ? 图标（只换显示的字，按钮本身、记录都不动）。网页文件本身不改。
+   顶上那一行（标题・保存状态；12/9 本人：和现在的讲义一样）：打开时看得到，10 秒后收起；没存上时出来、好了再收；
+   离开 30 秒以上再切回来、点现在这一页的标签（有标签的才有）也出来 10 秒。只收「#save 在里面、没有按钮和开关」的那一行
+   （TOEIC pp1 的 .ttl、BJT 扫描① 的 #bar）；翻页式那一代的那一行里有ふりがな开关，不收 */
 const OLD_SKIN=`<style id="renga-skin">
 :root:root:root{--bg:#F2F2EF;--fg:#262626;--ink:#262626;--mut:#66635E;--ink2:#66635E;--line:#E3E0DA;
   --ok:#4F7560;--okbg:#E6EFE8;--good:#4F7560;--ng:#8E4A3C;--ngbg:#F5E6E0;--bad:#8E4A3C;
@@ -696,7 +699,33 @@ const OLD_SKIN=`<style id="renga-skin">
     if(m.type==='characterData'){if(RE.test(m.target.data))swap(m.target.parentNode)}
     else m.addedNodes.forEach(n=>{if(n.nodeType===1)swap(n);else if(n.nodeType===3&&RE.test(n.data))swap(n.parentNode)})
   })).observe(document.body,{childList:true,subtree:true,characterData:true})};
-  document.readyState==='loading'?document.addEventListener('DOMContentLoaded',go):go();
+  const info=()=>{
+    const sv=document.getElementById('save'),bar=document.getElementById('bar');if(!sv||!bar||!bar.contains(sv))return;
+    let row=sv.parentElement;while(row&&row!==bar&&row.parentElement!==bar)row=row.parentElement;
+    if(!row||row.querySelector('input,select,button,textarea,[role=tab]'))return;
+    const RM=()=>matchMedia('(prefers-reduced-motion: reduce)').matches,E='cubic-bezier(.3,.75,.1,1)';
+    const bad=()=>/(^|\\s)(ng|bad)(\\s|$)/.test(sv.className);
+    let on=true,t=0,a=null,away=0;
+    const box=(cs,k)=>({height:k*parseFloat(cs.height)+'px',paddingTop:k*parseFloat(cs.paddingTop)+'px',paddingBottom:k*parseFloat(cs.paddingBottom)+'px',
+      marginTop:k*parseFloat(cs.marginTop)+'px',marginBottom:k*parseFloat(cs.marginBottom)+'px'});
+    const set=v=>{if(v===on)return;on=v;if(a){a.cancel();a=null}
+      if(v)row.style.display='';
+      if(RM()||document.hidden){if(!v)row.style.display='none';return}
+      const cs=getComputedStyle(row),full=Object.assign(box(cs,1),{opacity:1}),zero=Object.assign(box(cs,0),{opacity:0});
+      row.style.overflow='hidden';
+      a=row.animate(v?[zero,{opacity:0,offset:.35},full]:[full,{opacity:0,offset:.4},zero],{duration:v?360:280,easing:E});
+      a.onfinish=()=>{a=null;row.style.overflow='';if(!on)row.style.display='none'}};
+    const hide=force=>{clearTimeout(t);if(force!==true&&bad()){t=setTimeout(hide,10000);return}set(false)};
+    const peek=()=>{clearTimeout(t);set(true);t=setTimeout(hide,10000)};
+    t=setTimeout(hide,10000);
+    new MutationObserver(()=>{if(bad()&&!on)peek()}).observe(sv,{attributes:true,attributeFilter:['class']});
+    document.addEventListener('visibilitychange',()=>{if(document.hidden)away=Date.now();else if(away&&Date.now()-away>30000)peek()});
+    const tl=bar.querySelector('#tl,[role=tablist]');
+    if(tl)tl.addEventListener('click',e=>{const b=e.target.closest('[role=tab]');if(b&&b.getAttribute('aria-selected')==='true'){on?hide(true):peek()}},true);
+    window.__rengaInfo={peek,hide,on:()=>on};
+  };
+  const go2=()=>{go();info()};
+  document.readyState==='loading'?document.addEventListener('DOMContentLoaded',go2):go2();
 })()<\/script>`;
 const skinOld=h=>/<meta\s+name=["']?renga-template/i.test(h)?h:(/<\/body>/i.test(h)?h.replace(/<\/body>(?![\s\S]*<\/body>)/i,OLD_SKIN+'</body>'):h+OLD_SKIN);
 async function openShiori(){
