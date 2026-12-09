@@ -71,13 +71,13 @@ iframe.fr.vw{top:calc(48px + env(safe-area-inset-top,0px));height:calc(100% - 48
 #vS.ng{color:var(--ng)}
 
 /* 看旧的时候来了新的一份 */
-#nb{position:fixed;z-index:16;left:calc(12px + env(safe-area-inset-left,0px));right:calc(12px + env(safe-area-inset-right,0px));top:calc(58px + env(safe-area-inset-top,0px));display:flex;align-items:center;gap:8px;padding:10px 6px 10px 16px;border-radius:16px;background:#262626;color:#fff;box-shadow:0 10px 28px rgba(0,0,0,.25)}
+#nb{position:fixed;z-index:16;left:calc(12px + env(safe-area-inset-left,0px));right:calc(12px + env(safe-area-inset-right,0px));top:calc(58px + env(safe-area-inset-top,0px));display:flex;align-items:center;gap:8px;padding:10px 6px 10px 16px;border-radius:16px;background:var(--acc-bg);color:var(--ink);box-shadow:0 0 0 1px rgba(126,69,32,.14),0 10px 28px rgba(0,0,0,.14)}
 .nbT{flex:1;min-width:0;line-height:1.35}
 .nbT b{display:block;font-size:14px;font-weight:650}
-#nbS{display:block;font-size:12.5px;color:rgba(255,255,255,.78);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#nbGo{flex:0 0 auto;width:36px;height:36px;margin:0;padding:0;border:0;border-radius:50%;background:#fff;color:#262626;display:grid;place-items:center}
+#nbS{display:block;font-size:12.5px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#nbGo{flex:0 0 auto;width:36px;height:36px;margin:0;padding:0;border:0;border-radius:50%;background:var(--acc);color:#fff;display:grid;place-items:center}
 #nbX{flex:0 0 auto;width:44px;height:44px;margin:0;padding:0;border:0;background:none;display:grid;place-items:center}
-#nbX i{width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.14);color:rgba(255,255,255,.82);display:grid;place-items:center}
+#nbX i{width:30px;height:30px;border-radius:50%;background:rgba(126,69,32,.1);color:var(--mut);display:grid;place-items:center}
 
 /* 书架：从下面拉出来的一张（dialog，showModal） */
 #sh{position:fixed;inset:auto 0 0 0;box-sizing:border-box;width:100%;max-width:none;height:calc(100% - 54px - env(safe-area-inset-top,0px));max-height:none;margin:0;padding:0;border:0;border-radius:22px 22px 0 0;background:var(--bg);color:var(--ink);box-shadow:0 -10px 34px rgba(0,0,0,.18);overflow:hidden;overscroll-behavior:contain;
@@ -94,7 +94,8 @@ iframe.fr.vw{top:calc(48px + env(safe-area-inset-top,0px));height:calc(100% - 48
 }
 @media (prefers-reduced-motion:reduce){#sh{transition-duration:.1s}}
 #sh::backdrop{background:rgba(0,0,0,0);overflow:hidden;overscroll-behavior:contain;transition:background-color .28s}
-#sh[open]:not([data-closing])::backdrop{background:rgba(0,0,0,.28)}
+#sh[open]:not([data-closing])::backdrop{background:rgba(0,0,0,calc(.28*(1 - var(--pull,0))))}
+#sh.pull::backdrop{transition:none}
 @starting-style{#sh[open]:not([data-closing])::backdrop{background:rgba(0,0,0,0)}}
 .shHead{flex:0 0 auto;padding:8px 18px 4px 20px;touch-action:none;cursor:grab}
 .grab{width:38px;height:5px;border-radius:3px;background:#C9C6C0;margin:0 auto 8px}
@@ -394,7 +395,7 @@ function loadPage(){
       if(r.status!==200)throw mkErr('unavailable','讲义读不出来（'+r.status+'）');
       let h=await r.text();
       h=await withMedia(h,p,(i,n)=>{if(!CUR.page)bootMsg('载入录音 '+i+'/'+n+'…（第一次要一会儿，之后存在手机里）',false)});
-      h=inject(h,'window.claude=parent.__rengaClaude;');
+      h=inject(skinOld(h),'window.claude=parent.__rengaClaude;');
       await syncAll().catch(()=>{});
       if(WANT.kind!=='now')return '';   /* 等的时候又点了一份旧的 */
       show(h,false);CUR={page:p,rev};VIEW=null;setView();
@@ -513,22 +514,48 @@ if(!('closedBy' in HTMLDialogElement.prototype)){
   sh.addEventListener('pointerdown',e=>{po=out(e)});
   sh.addEventListener('pointerup',e=>{if(po&&out(e))closeSheet();po=false});
 }
-/* 按住顶上那一块往下拉，也能关 */
+/* 往下拉收起（12/9 本人要的）：按住顶上那一块往下拉；或者列表已经在最上面、手指接着往下拉。
+   书架跟着手指走（背景跟着变亮），松手时拉过 110px、或者往下甩得快就收起，不然弹回去 */
+const PULL={on:false,y0:0,dy:0,pts:[]};
+function pullStart(y,t){PULL.on=true;PULL.y0=y;PULL.dy=0;PULL.pts=[[y,t]];sh.style.transition='none';sh.classList.add('pull')}
+function pullMove(y,t){
+  PULL.dy=Math.max(0,y-PULL.y0);PULL.pts.push([y,t]);if(PULL.pts.length>6)PULL.pts.shift();
+  sh.style.transform='translateY('+PULL.dy+'px)';sh.style.setProperty('--pull',Math.min(1,PULL.dy/Math.max(1,sh.offsetHeight)).toFixed(3));
+}
+function pullEnd(){
+  if(!PULL.on)return;PULL.on=false;
+  const p=PULL.pts,a=p[0],b=p[p.length-1],v=(b[0]-a[0])/Math.max(1,b[1]-a[1]);   /* 最后 0.1 秒左右的速度（px/ms） */
+  sh.classList.remove('pull');sh.style.removeProperty('--pull');
+  if(PULL.dy>110||(PULL.dy>40&&v>.5))closeSheet();
+  else{sh.style.transition='';sh.style.transform=''}
+}
 (()=>{
-  const hd=$('#shHd');let id=null,y0=0,t0=0,dy=0,drag=false;
-  hd.addEventListener('pointerdown',e=>{if(!e.isPrimary||e.button>0)return;id=e.pointerId;y0=e.clientY;t0=e.timeStamp;dy=0;drag=false});
+  const hd=$('#shHd');let id=null,y0=0;
+  hd.addEventListener('pointerdown',e=>{if(!e.isPrimary||e.button>0)return;id=e.pointerId;y0=e.clientY});
   hd.addEventListener('pointermove',e=>{
-    if(e.pointerId!==id)return;dy=e.clientY-y0;
-    if(!drag&&dy>8){drag=true;try{hd.setPointerCapture(id)}catch(x){}sh.style.transition='none'}
-    if(drag)sh.style.transform='translateY('+Math.max(0,dy)+'px)';
+    if(e.pointerId!==id)return;
+    if(!PULL.on){if(e.clientY-y0<=8)return;pullStart(e.clientY,e.timeStamp);try{hd.setPointerCapture(id)}catch(x){}}
+    pullMove(e.clientY,e.timeStamp);
   });
-  const end=e=>{
-    if(e.pointerId!==id)return;id=null;if(!drag)return;drag=false;
-    const v=dy/Math.max(1,e.timeStamp-t0);
-    if(dy>110||(dy>40&&v>.6))closeSheet();
-    else{sh.style.transition='';sh.style.transform=''}
-  };
+  const end=e=>{if(e.pointerId!==id)return;id=null;pullEnd()};
   hd.addEventListener('pointerup',end);hd.addEventListener('pointercancel',end);
+  /* 列表：手指按下时列表在最上面、而且先往下动，才算拉书架（一开始就往上推＝照常滚列表）。
+     iPhone 一开始滚动，后面的 touchmove 就拦不住了，所以从第一下往下动就接手 */
+  let ty=0,ok=false;
+  shL.addEventListener('touchstart',e=>{ok=e.touches.length===1&&shL.scrollTop<=0;ty=ok?e.touches[0].clientY:0},{passive:true});
+  shL.addEventListener('touchmove',e=>{
+    if(e.touches.length!==1){ok=false;pullEnd();return}
+    const y=e.touches[0].clientY;
+    if(!PULL.on){
+      if(!ok)return;
+      if(shL.scrollTop>0||y<ty-1){ok=false;return}
+      if(y-ty<3||!e.cancelable)return;
+      pullStart(y,e.timeStamp);
+    }
+    e.preventDefault();pullMove(y,e.timeStamp);
+  },{passive:false});
+  const tend=()=>{ok=false;pullEnd()};
+  shL.addEventListener('touchend',tend);shL.addEventListener('touchcancel',tend);
 })();
 
 /* 右下角的按钮：书架有 2 份以上、在看现在这一份时才有；往下滑、讲义里开着小窗（计算器、查词）或在打字时让开 */
@@ -605,12 +632,73 @@ async function openOld(it){
   await syncAll().catch(()=>{});
   if(WANT!==want)return false;
   window.__rengaView=viewClaude(it);
-  show(inject(h,'window.claude=parent.__rengaView;'),true);
+  show(inject(skinOld(h),'window.claude=parent.__rengaView;'),true);
   VIEW=it;setView();document.title=it.t||CFG.label;
   if(PTR&&PTR.page&&PTR.page!==CUR.page)showNb();
   return true;
 }
 /* Shiori（12/8）：这一科的学习记录，只能看。每次打开都从 claude/renga-files 取最新的；里面的链接在新窗口开 */
+/* Shiori 的样子（12/9 本人：要和 App 统一）：Shiori 自己是一套青绿色、明朝体标题、直角框；打开时在它后面加一段样式，
+   换成 App 的颜色（焦糖色、同样的灰和红绿）、无衬线标题、圆角卡片、圆头小标签和进度条。Shiori 文件本身不改（AI 用 shiori.py 读写它）。
+   :root:root:root 压过 Shiori 自己的深色模式（App 只有浅色） */
+const SHIORI_SKIN=`<style id="renga-skin">
+:root:root:root{color-scheme:light;--paper:#F2F2EF;--card:#fff;--ink:#262626;--ink-soft:#66635E;--rule:#E3E0DA;--rule-strong:#C9C5BE;
+  --accent:#7E4520;--accent-soft:#F3E7DC;--red:#8E4A3C;--red-bg:#F5E6E0;--amber:#855E00;--amber-bg:#FAF0D3;--green:#4F7560;--green-bg:#E6EFE8;--grey-bg:#E8E6E1;--mark:#FFF0B8}
+body{font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans","Noto Sans SC",sans-serif;font-size:15px;line-height:1.65}
+h1{font-family:inherit;font-size:26px;letter-spacing:0}
+h2{border-bottom:1px solid var(--rule);font-size:18px}
+footer{border-top:1px solid var(--rule)}
+.head,.opening,.scores,.pbox,.m,.pol,details.grp{border-radius:14px}
+.head{border-color:var(--rule)}
+.note{border-left:none;border-radius:12px}
+details.grp{overflow:hidden}
+.chip,.toc a,.t,.tag,.btn{border-radius:999px}
+.chip{padding:1px 9px}
+.tag{padding:1px 6px}
+.btn{border:none;color:#fff;font-weight:650;padding:11px 20px}
+.opening textarea{border-radius:12px}
+.bar{border:none;border-radius:999px;overflow:hidden}
+.bar i,.hb-t,.hb-t i{border-radius:999px}
+.hb-t{overflow:hidden}
+.plain li::before{border-radius:50%}
+details.grp > summary::after,details.grp[open] > summary::after{content:"";width:14px;height:14px;background:var(--ink-soft);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 5l7 7-7 7'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 5l7 7-7 7'/%3E%3C/svg%3E") center/contain no-repeat;
+  transition:transform .2s}
+details.grp[open] > summary::after{transform:rotate(90deg)}
+</style>`;
+/* 更早的讲义的样子（12/9 本人：「要你决定的」全都统一）。工具箱模板做的讲义（10 份以后）已经整份换成现在的模板（网页里有
+   <meta name="renga-template">）；更早的（翻页式・全屏式・分栏式、BJT 扫描①、TOEIC pp1）结构不一样，换不了模板，
+   打开时在最后加这一段：颜色换成 App 的（字・灰・对错的绿和红・焦糖色；借方蓝・貸方橙・黄色划线不动），
+   🤷🏻 换成和现在一样的 ? 图标（只换显示的字，按钮本身、记录都不动）。网页文件本身不改 */
+const OLD_SKIN=`<style id="renga-skin">
+:root:root:root{--bg:#F2F2EF;--fg:#262626;--ink:#262626;--mut:#66635E;--ink2:#66635E;--line:#E3E0DA;
+  --ok:#4F7560;--okbg:#E6EFE8;--good:#4F7560;--ng:#8E4A3C;--ngbg:#F5E6E0;--bad:#8E4A3C;
+  --brown:#7E4520;--look:#F3E7DC;--grey:#E8E6E1;--grbg:#E8E6E1}
+.renga-ic{display:inline-flex;vertical-align:-3px}
+.renga-ic svg{display:block}
+</style><script>(()=>{
+  const SVG='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.4a2.6 2.6 0 0 1 5 .9c0 1.8-2.5 2.2-2.5 3.9M12 17.3v.01"/></svg>';
+  const RE=/\\u{1F937}(?:\\u{1F3FB})?/u,SKIP=/^(SCRIPT|STYLE|TEXTAREA|INPUT|OPTION|TITLE)$/;
+  const swap=root=>{
+    if(!root)return;
+    const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,{acceptNode:n=>RE.test(n.data)&&!SKIP.test((n.parentNode||{}).nodeName||'')?1:2});
+    const ns=[];while(w.nextNode())ns.push(w.currentNode);
+    ns.forEach(n=>{
+      const p=n.parentNode,parts=n.data.split(RE),f=document.createDocumentFragment();
+      parts.forEach((t,i)=>{if(i){const e=document.createElement('span');e.className='renga-ic';e.innerHTML=SVG;f.appendChild(e)}if(t)f.appendChild(document.createTextNode(t))});
+      const b=p.closest&&p.closest('button');
+      if(b&&!b.hasAttribute('aria-label')&&!b.textContent.replace(RE,'').trim())b.setAttribute('aria-label','不会做');
+      p.replaceChild(f,n);
+    });
+  };
+  const go=()=>{swap(document.body);new MutationObserver(ms=>ms.forEach(m=>{
+    if(m.type==='characterData'){if(RE.test(m.target.data))swap(m.target.parentNode)}
+    else m.addedNodes.forEach(n=>{if(n.nodeType===1)swap(n);else if(n.nodeType===3&&RE.test(n.data))swap(n.parentNode)})
+  })).observe(document.body,{childList:true,subtree:true,characterData:true})};
+  document.readyState==='loading'?document.addEventListener('DOMContentLoaded',go):go();
+})()<\/script>`;
+const skinOld=h=>/<meta\s+name=["']?renga-template/i.test(h)?h:(/<\/body>/i.test(h)?h.replace(/<\/body>(?![\s\S]*<\/body>)/i,OLD_SKIN+'</body>'):h+OLD_SKIN);
 async function openShiori(){
   const it={id:'shiori',t:CFG.label+' Shiori',page:'shiori/'+CFG.subject+'.html',data:'',shiori:true};
   const want={kind:'old',it};WANT=want;
@@ -618,6 +706,7 @@ async function openShiori(){
   if(r.status!==200)throw mkErr('unavailable','读不出来（'+r.status+'）');
   let h=await r.text();
   h=h.replace(/<head(\s[^>]*)?>/i,m=>m+'<base target="_blank">');
+  h=/<\/body>/i.test(h)?h.replace(/<\/body>(?![\s\S]*<\/body>)/i,SHIORI_SKIN+'</body>'):h+SHIORI_SKIN;   /* 放在最后：Shiori 自己的样式在 body 里 */
   await syncAll().catch(()=>{});
   if(WANT!==want)return false;
   window.__rengaView=viewClaude(it);
