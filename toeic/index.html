@@ -313,9 +313,7 @@ function onPtr(){
   }
   if(PTR.page!==SHPAGE){SHPAGE=PTR.page;loadShelf().then(shelfUI)}else shelfUI();
 }
-/* 讲义在朗读（html[data-renga-busy]，12/9）：念完、暂停或关掉之前不换新的一份，锁屏听着也不打断 */
-function busyFr(){try{return FR.contentDocument.documentElement.dataset.rengaBusy==='1'}catch(e){return false}}
-function swap(){clearTimeout(swapT);if(VIEW)return;if(!CUR.page||(!busyFr()&&(document.hidden||Date.now()-LAST>=CFG.quiet)))return loadPage();swapT=setTimeout(swap,3000)}
+function swap(){clearTimeout(swapT);if(VIEW)return;if(!CUR.page||document.hidden||Date.now()-LAST>=CFG.quiet)return loadPage();swapT=setTimeout(swap,3000)}
 
 /* ===== 录音（12/8）：讲义里写的相对路径（"au/….mp3"）从私有库里讲义旁边取，存进手机的缓存（文件名带内容的哈希，
    取一次就够），换成 blob 网址再放进 iframe。取不到的不换：讲义自己会退回 iPhone 朗读 ===== */
