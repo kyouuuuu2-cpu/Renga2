@@ -12,6 +12,7 @@
 
 - 打开：在 Safari 里打开上面的网址，「分享 → 添加到主屏幕」，以后从图标打开。主屏幕上的每个 App 各存各的，所以每个都要贴一次令牌。
 - 令牌：Fine-grained，Repository access 只选 Renga；Permissions 里 Contents 和 Pull requests 都选 Read and write。
+- 令牌多一道锁（12/11）：`index.html` 开头的 CSP 只许网页连 GitHub API 和本站，图・录音只许本站和 `data:`・`blob:`，讲义和 Shiori（同源 iframe）也受它管；旧讲义・Shiori 用的 Google 字体照旧。CSP 挡不住整页跳到别的网址，所以这个 GitHub 账号下**不开别的 GitHub Pages 网站**（同一个源 `kyouuuuu2-cpu.github.io`，读得到令牌）。改了外壳跑 Renga 库的 `kit/csp_test.py`（`kit/check_all.sh` 也跑）。
 - App 每 10 秒看一次指针（`live/<科目>.json`）；Claude 发了新的一份，App 在 20 秒没人碰、或切到后台时自己换页。
 - 录音：讲义里写的 `au/….mp3` 从私有库里讲义旁边取，第一次下载后存在手机里。
 - 「作答完成」：先把记录传上去，再在收件箱 PR 里留一句「作答完成：…（App・科目）」叫醒 Claude。

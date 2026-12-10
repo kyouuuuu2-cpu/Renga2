@@ -3,6 +3,11 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
+<!-- 令牌多一道锁（12/11 本人选的，全面审查 #6）：讲义・Shiori 放在同源的 iframe（srcdoc）里，也受这一条管。
+     网络只许连 GitHub API（读写记录）和本站；图・录音只许本站和 data:・blob:；旧讲义・Shiori 用的 Google 字体照旧。
+     挡不住的：整页跳到别的网址（CSP 管不了），所以这个 GitHub 账号下不开别的 GitHub Pages 网站（同一个源，读得到令牌）。
+     改了跑 Renga 库的 kit/csp_test.py（kit/check_all.sh 也跑）。 -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com data:; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' https://api.github.com blob: data:; frame-src 'self' blob: data:; manifest-src 'self'; worker-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TOEIC</title>
 <meta name="description" content="renga 的TOEIC讲义：从主屏幕打开，讲义自己换到最新的一份。">
