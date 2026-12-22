@@ -229,6 +229,33 @@ async function getJson(p){
   const j=await r.json();try{return JSON.parse(b64d(j.content))}catch(e){return null}
 }
 
+/* ===== 少等几次网络（12/23） =====
+   打开 App 要三样：指针、讲义的网页、答题记录。原来一样等一样（来回三次），现在一起去拿：
+   - 网页（讲义、旧讲义、Shiori）存一份在手机的缓存里（renga-pages，一个路径一份）。知道 rev（＝内容的 sha1 前 12 位，rl.py 写的）
+     就算一下存的那份，一样就直接用；不知道、或不一样，带 ETag 问一次，没变（304）用存的。先有指针（令牌还管用）才放上来。
+   - 记录每次照样从 GitHub 取最新的，只是早点去取：上次那一份的，跟指针一起取（early）；换新的一份、开旧的一份，跟网页一起取。 */
+const sha12=async t=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-1',new TextEncoder().encode(t))),b=>b.toString(16).padStart(2,'0')).join('').slice(0,12);
+async function pageHtml(p,what,rev,files){
+  const key='https://renga.page/'+CFG.owner+'/'+CFG.repo+'/'+(files?CFG.files:CFG.branch)+'/'+p;let c=null,old=null,et='';
+  try{c=await caches.open('renga-pages');const hit=await c.match(key);if(hit){old=await hit.text();et=hit.headers.get('X-ETag')||'';if(rev&&await sha12(old)===rev)return old}}catch(e){}
+  const r=await gh(cpath(p)+(files?'?ref='+encodeURIComponent(CFG.files):refq),{headers:Object.assign(et&&old!=null?{'If-None-Match':et}:{},RAW.headers)});
+  if(r.status===304&&old!=null)return old;
+  if(r.status!==200)throw mkErr('unavailable',what+'读不出来（'+r.status+'）');
+  const h=await r.text(),tag=r.headers.get('ETag')||'';
+  if(c)c.put(key,new Response(h,{headers:{'Content-Type':'text/html; charset=utf-8','X-ETag':tag}})).catch(()=>{});
+  return h;
+}
+/* 上次那一份：{page, rev, docs:[讲义读过的记录]} */
+const LASTK='renga.last.'+CFG.subject;
+let LASTP=null,PRE=null;   /* PRE：指针回来以前先拿的网页 {key, h} */
+function noteLast(o){LASTP=o;try{localStorage.setItem(LASTK,JSON.stringify(o))}catch(e){}}
+const early=n=>{loadDoc(n).catch(()=>{})};
+function ahead(){
+  const l=LASTP=lget(LASTK);if(!l||!l.page)return;
+  PRE={key:l.page+'#'+l.rev,h:pageHtml(l.page,'讲义',l.rev).catch(()=>null)};
+  (Array.isArray(l.docs)?l.docs:[]).forEach(early);
+}
+
 /* ===== 两边都改过同一个文档：合在一起，谁也不盖谁（12/22） =====
    B＝两边分开之前的那一版，O＝这台的，T＝GitHub 上的（另一台存的）。只有一边改过的，用改过的那边；两边都改过的——
    - 答题记录按题合：判过的题（gq）照判的那边（两边都判了用 GitHub 上的），没判的用后存的那边。整题一起换，不会一题里混着两边的格子。
@@ -304,7 +331,7 @@ function merge3(B,O,T){
    存的时候 GitHub 说 sha 对不上（409・422：另一台先存了）→ 取回来合在一起（pull）再存。
    以前是换个 sha 就把整份盖上去：电脑上开着没关的旧画面一存，手机上刚答的就没了。 */
 const D={};
-const doc=n=>D[n]||(D[n]={sha:null,etag:'',seen:new Set(),base:null,cur:null,sent:null,seq:0,synced:0,last:0,timer:0,err:'',chain:Promise.resolve()});
+const doc=n=>D[n]||(D[n]={got:0,sha:null,etag:'',seen:new Set(),base:null,cur:null,sent:null,seq:0,synced:0,last:0,timer:0,err:'',chain:Promise.resolve()});
 const dpath=n=>'data/'+CFG.subject+'/'+n+'.json';
 const clone=v=>v==null?null:JSON.parse(JSON.stringify(v));
 const owe=n=>D[n].seq!==D[n].synced;   /* 有没传的 */
@@ -334,7 +361,7 @@ async function pull(n,clash){
 function loadDoc(n){return turn(n,async()=>{
   /* 上次没传上去的（App 被关掉之类）还留在这台里：合进来补传。12/22 以前留下的没有 base，照原来的比时间 */
   const d=doc(n),l=owe(n)?null:lget(PKEY(n));
-  await pull(n);
+  if(Date.now()-d.got>8000){await pull(n);d.got=Date.now()}   /* 几秒前刚取成过（ahead・换讲义时先取的）就用那一版，没取成的照样再取；之后另一台改的，fresh 会跟上 */
   if(l&&l.data){
     const v='base' in l?merge3(l.base,l.data,d.cur):!d.cur||tsOf(l.data)>tsOf(d.cur)?l.data:d.cur;
     if(!same(v,d.cur)){d.cur=v;d.seq++;sched(n,800)}
@@ -382,6 +409,7 @@ async function syncAll(keep){
 }
 function ref(n){const me={view:undefined};return{
   async get(){
+    if(LASTP&&!VIEW&&LASTP.docs.indexOf(n)<0)noteLast(Object.assign({},LASTP,{docs:LASTP.docs.concat(n)}));
     const v=await loadDoc(n);me.view=v;if(!/^(calchist|aupref)$/.test(n))REC={n,me};
     return{exists:v!=null,data:()=>clone(v)};
   },
@@ -525,14 +553,14 @@ function loadPage(){
   LOADING=key;
   LOADP=(async()=>{
     try{
-      const r=await gh(cpath(p)+refq,RAW);
-      if(r.status!==200)throw mkErr('unavailable','讲义读不出来（'+r.status+'）');
-      let h=await r.text();
+      early(p.replace(/^.*\/|\.html$/g,''));   /* 网页的文件名＝记录名（rl.py publish） */
+      const pre=PRE&&PRE.key===key?PRE.h:null;PRE=null;
+      let h=(pre&&await pre)||await pageHtml(p,'讲义',rev);
       h=await withMedia(h,p,(i,n)=>{if(!CUR.page)bootMsg('载入录音 '+i+'/'+n+'…（第一次要一会儿，之后存在手机里）',false)});
       h=inject(skinOld(h),'window.claude=parent.__rengaClaude;');
-      await syncAll().catch(()=>{});
+      if(CUR.page)await syncAll().catch(()=>{});   /* 换掉之前先把没传的传上去；刚打开 App 时没有要换掉的，不等 */
       if(WANT.kind!=='now')return '';   /* 等的时候又点了一份旧的 */
-      show(h,false);HNOW=h;CUR={page:p,rev};VIEW=null;setView();
+      show(h,false);HNOW=h;CUR={page:p,rev};VIEW=null;setView();noteLast({page:p,rev,docs:[]});
       document.title=PTR.title||CFG.label;
       return '';
     }catch(e){if(!CUR.page)bootMsg(e.message+'。',true);return e.message||'打不开'}
@@ -738,6 +766,7 @@ function viewClaude(it){
     async get(){const v=await read(n);return{exists:v!=null,data:()=>v==null?null:JSON.parse(JSON.stringify(v))}},
     async set(v){if(/^pos/.test(n))try{localStorage.setItem(VK(n),JSON.stringify(v))}catch(e){}}
   });
+  (Array.isArray(it.rec)?it.rec:[]).forEach(n=>{if(typeof n==='string')read(n).catch(()=>{})});   /* 和网页一起去取，不等网页到了再取 */
   const db={
     collection(){return{doc:n=>r(String(n))}},
     doc(p){
@@ -756,16 +785,12 @@ function viewClaude(it){
 const OLDH=new Map();
 async function openOld(it){
   const want={kind:'old',it};WANT=want;
-  let h=OLDH.get(it.page);
-  if(h==null){
-    const r=await gh(cpath(it.page)+refq,RAW);
-    if(r.status!==200)throw mkErr('unavailable','读不出来（'+r.status+'）');
-    h=await r.text();OLDH.set(it.page,h);
-  }
+  const vc=viewClaude(it);let h=OLDH.get(it.page);
+  if(h==null){h=await pageHtml(it.page,'');OLDH.set(it.page,h)}
   h=await withMedia(h,it.page);
   await syncAll().catch(()=>{});
   if(WANT!==want)return false;
-  window.__rengaView=viewClaude(it);
+  window.__rengaView=vc;
   show(inject(skinOld(h),'window.claude=parent.__rengaView;'),true);
   VIEW=it;setView();document.title=it.t||CFG.label;
   if(PTR&&PTR.page&&PTR.page!==CUR.page)showNb();
@@ -865,9 +890,7 @@ const skinOld=h=>/<meta\s+name=["']?renga-template/i.test(h)?h:(/<\/body>/i.test
 async function openShiori(){
   const it={id:'shiori',t:CFG.label+' Shiori',page:'shiori/'+CFG.subject+'.html',data:'',shiori:true};
   const want={kind:'old',it};WANT=want;
-  const r=await gh(cpath(it.page)+'?ref='+encodeURIComponent(CFG.files),RAW);
-  if(r.status!==200)throw mkErr('unavailable','读不出来（'+r.status+'）');
-  let h=await r.text();
+  let h=await pageHtml(it.page,'','',true);
   h=h.replace(/<head(\s[^>]*)?>/i,m=>m+'<base target="_blank">');
   h=/<\/body>/i.test(h)?h.replace(/<\/body>(?![\s\S]*<\/body>)/i,SHIORI_SKIN+'</body>'):h+SHIORI_SKIN;   /* 放在最后：Shiori 自己的样式在 body 里 */
   await syncAll().catch(()=>{});
@@ -975,7 +998,7 @@ function showSetup(m){dropPend();$('#setup').hidden=false;$('#boot').hidden=true
 /* 令牌失效：重新贴好以后从头载入（12/8：以前贴好了还停在这一页，要等下一份讲义才回去） */
 function onBadToken(){
   localStorage.removeItem(TKEY);clearTimeout(pollT);clearTimeout(swapT);
-  CUR={page:'',rev:''};ETAG='';SHETAG='';SHPAGE=null;VIEW=null;WANT={kind:'now'};REC=null;HNOW='';
+  CUR={page:'',rev:''};ETAG='';SHETAG='';SHPAGE=null;VIEW=null;WANT={kind:'now'};REC=null;HNOW='';PRE=null;
   if(sh.open){sh.removeAttribute('data-closing');sh.close()}
   setView();showSetup('令牌失效了，或者权限不够：重新贴一次。');
 }
@@ -992,7 +1015,7 @@ $('#tkB').addEventListener('click',async()=>{
   finally{$('#tkB').disabled=false}
 });
 $('#retry').addEventListener('click',()=>{bootMsg('连接中…',false);poll()});
-function start(){if(!CUR.page)bootMsg('连接中…',false);poll()}
+function start(){if(!CUR.page){bootMsg('连接中…',false);poll();ahead()}else poll()}
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){clearTimeout(pollT);setTimeout(()=>syncAll(true).catch(()=>{}),30)}
   else if(tk()){poll();back()}
