@@ -166,7 +166,7 @@ iframe.fr.vw{top:calc(48px + env(safe-area-inset-top,0px));height:calc(100% - 48
 <section class="box" id="setup" hidden>
   <h1><img src="icons/icon-192.png" alt="">簿記</h1>
   <p>第一次打开：把 GitHub 令牌（github_pat_ 开头的那串）贴进来。</p>
-  <p class="mut">令牌只存在这台手机的这个 App 里。讲义和答题记录都在私有库 Renga 里，没有令牌读不到。</p>
+  <p class="mut">令牌只存在这台设备的这个 App（或浏览器）里，每台设备各贴一次。讲义和答题记录都在私有库 Renga 里，没有令牌读不到。</p>
   <input id="tk" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="github_pat_…" aria-label="GitHub 令牌">
   <button type="button" id="tkB"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>保存</button>
   <p id="msg" class="mut" role="status"></p>
@@ -178,7 +178,8 @@ iframe.fr.vw{top:calc(48px + env(safe-area-inset-top,0px));height:calc(100% - 48
    - live/<科目>.json 指着现在这一份：{page, rev, title, inbox, status:{text, at, busy}}。每 10 秒看一次（带 ETag），
      page/rev 变了就在「安静的时候」（20 秒没操作，或在后台）换上新的一份；status 交给讲义顶上那一行。
    - 讲义放进 iframe（srcdoc，同源），给它一个和 Artifact 一样的 window.claude：
-       db.collection(...).doc(名).get/set → data/<科目>/<名>.json（先记在手机里，最多 15 秒传一次，切后台马上传；pos 开头的阅读位置只存在手机里）
+       db.collection(...).doc(名).get/set → data/<科目>/<名>.json（先记在手机里，最多 15 秒传一次，切后台马上传；pos 开头的阅读位置只存在手机里）。
+         手机和电脑可以同时开着同一份（12/22）：两边改的按题合在一起，另一台改过的这里会跟上（见「答题记录」「另一台改过的」两段）
        db.doc('status/now').onSnapshot     → live/<科目>.json 的 status
        comments.sendToClaude               → 先把记录都传上去，再在收件箱 PR（inbox）下面留一条评论，叫醒 Claude
    讲义里写的录音（"au/….mp3" 这类相对路径）从私有库里讲义旁边取，存进手机的缓存，换成 blob 网址再放进 iframe。
@@ -210,8 +211,11 @@ async function gh(path,o){
   const h=Object.assign({'Accept':'application/vnd.github+json','Authorization':'Bearer '+tk()},o.headers||{});
   if(o.body)h['Content-Type']='application/json';
   let r;
-  try{r=await fetch(API+path,{method:o.method||'GET',headers:h,body:o.body?JSON.stringify(o.body):undefined,cache:'no-store',keepalive:!!o.keepalive})}
+  /* ms：最多等多久（答题记录的读写一个接一个排队，前一个卡住了——手机切到后台时会这样——后面的都存不了） */
+  const ab=o.ms?new AbortController():null,abT=ab?setTimeout(()=>ab.abort(),o.ms):0;
+  try{r=await fetch(API+path,{method:o.method||'GET',headers:h,body:o.body?JSON.stringify(o.body):undefined,cache:'no-store',keepalive:!!o.keepalive,signal:ab?ab.signal:undefined})}
   catch(e){throw mkErr('unavailable','网络不通')}
+  finally{clearTimeout(abT)}
   if(r.status===401){onBadToken();throw mkErr('not_granted','令牌失效了')}
   if(r.status===429||(r.status===403&&r.headers.get('X-RateLimit-Remaining')==='0'))throw mkErr('rate_limited','太频繁，等一会儿');
   if(r.status===403)throw mkErr('not_granted','令牌没有这个权限');
@@ -225,59 +229,183 @@ async function getJson(p){
   const j=await r.json();try{return JSON.parse(b64d(j.content))}catch(e){return null}
 }
 
-/* ===== 答题记录：先记在手机里，按间隔传到 GitHub（每次传是一个 commit） ===== */
-const D={};
-const doc=n=>D[n]||(D[n]={sha:null,pend:null,seq:0,synced:0,last:0,timer:0,err:'',chain:Promise.resolve()});
-const dpath=n=>'data/'+CFG.subject+'/'+n+'.json';
-async function loadDoc(n){
-  const d=doc(n);let remote=null;
-  const r=await gh(cpath(dpath(n))+refq);
-  if(r.status===200){const j=await r.json();d.sha=j.sha;try{remote=JSON.parse(b64d(j.content))}catch(e){remote=null}}
-  else if(r.status!==404)throw mkErr('unavailable','读取失败（'+r.status+'）');
-  /* 上次没传上去的（App 被关掉之类）还留在手机里：比云端新就用它，并补传。
-     答题记录的时间是 savedAt，阅读位置的是 at（12/8：只比 savedAt 时，阅读位置总是被扔掉、回到旧的地方） */
-  let local=null;try{local=JSON.parse(localStorage.getItem(PKEY(n))||'null')}catch(e){}
-  const ts=v=>String((v&&(v.savedAt||v.at))||'');
-  if(local&&local.data&&(!remote||ts(local.data)>ts(remote))){d.pend=local.data;d.seq++;sched(n,800);return local.data}
-  if(local)localStorage.removeItem(PKEY(n));
-  return remote;
+/* ===== 两边都改过同一个文档：合在一起，谁也不盖谁（12/22） =====
+   B＝两边分开之前的那一版，O＝这台的，T＝GitHub 上的（另一台存的）。只有一边改过的，用改过的那边；两边都改过的——
+   - 答题记录按题合：判过的题（gq）照判的那边（两边都判了用 GitHub 上的），没判的用后存的那边。整题一起换，不会一题里混着两边的格子。
+     用时＝GitHub 上的＋这台多出来的；查过的词・看过的文字・播放次数合起来；问题卡（ask）按张合。
+   - 别的（计算记录、声音的选择）按项合，同一项都改过用这台的。 */
+const isO=x=>!!x&&typeof x==='object'&&!Array.isArray(x);
+const strs=x=>Array.isArray(x)&&x.every(s=>typeof s==='string');
+const canon=x=>strs(x)?[...x].sort():Array.isArray(x)?x.map(canon):isO(x)?Object.keys(x).sort().reduce((o,k)=>(o[k]=canon(x[k]),o),{}):x;
+const same=(a,b)=>a===b||JSON.stringify(canon(a))===JSON.stringify(canon(b));   /* 键和名单的先后不算 */
+const qOf=k=>k.split('_')[0];   /* 格子的键是「题号_格」；没有 _ 的（更早的讲义）整个键就是题号 */
+const keysOf=(...os)=>[...new Set(os.flatMap(o=>isO(o)?Object.keys(o):[]))];
+function mergeAny(B,O,T,late){   /* late：都改过时用哪边（'O'・'T'） */
+  if(same(O,T)||same(T,B))return O;
+  if(same(O,B))return T;
+  if(isO(O)&&isO(T)){const r={};keysOf(T,O).forEach(k=>{const v=mergeAny(isO(B)?B[k]:undefined,O[k],T[k],late);if(v!==undefined)r[k]=v});return r}
+  if(Array.isArray(O)&&Array.isArray(T)){
+    const J=x=>JSON.stringify(canon(x)),b=new Set((Array.isArray(B)?B:[]).map(J)),o=new Set(O.map(J)),h=new Set(T.map(J));
+    return [...T.filter(x=>o.has(J(x))||!b.has(J(x))),...O.filter(x=>!h.has(J(x))&&!b.has(J(x)))];
+  }
+  return late==='T'?T:O;
 }
-function queue(n,v){
-  const d=doc(n);d.pend=JSON.parse(JSON.stringify(v));d.seq++;
-  try{localStorage.setItem(PKEY(n),JSON.stringify({data:d.pend,at:Date.now()}))}catch(e){}
+const tsOf=v=>{const x=v&&(v.savedAt||v.at);return typeof x==='number'?x:(Date.parse(x||'')||0)};
+function mergeRec(B,O,T){
+  B=B||{};const late=tsOf(T)>tsOf(O)?'T':'O',L=late==='T'?T:O;
+  const r=mergeAny(B,O,T,late),has=(R,k,q)=>Array.isArray(R[k])&&R[k].includes(q);
+  const CELL=['ans','cx','cd'],LIST=['dk','gq'].filter(k=>Array.isArray(O[k])||Array.isArray(T[k])),side={};
+  const part=(R,q)=>[...CELL.map(c=>keysOf(R[c]).filter(k=>qOf(k)===q).sort().map(k=>[k,R[c][k]])),...LIST.map(k=>has(R,k,q))];
+  const pick=q=>{
+    const o=part(O,q),h=part(T,q),b=part(B,q),go=has(O,'gq',q),gt=has(T,'gq',q);
+    if(go!==gt)return go?O:T;
+    if(same(o,h)||same(h,b))return O;
+    return same(o,b)||go?T:L;
+  };
+  [O,T].forEach(R=>{CELL.forEach(c=>keysOf(R[c]).forEach(k=>{side[qOf(k)]=0}));LIST.forEach(k=>(R[k]||[]).forEach(q=>{side[q]=0}))});
+  Object.keys(side).forEach(q=>{side[q]=pick(q)});
+  CELL.forEach(c=>{if(O[c]||T[c]){r[c]={};keysOf(T[c],O[c]).forEach(k=>{const v=(side[qOf(k)][c]||{})[k];if(v!==undefined)r[c][k]=v})}});
+  LIST.forEach(k=>{r[k]=[...new Set([...(T[k]||[]),...(O[k]||[])])].filter(q=>has(side[q],k,q))});
+  if(O.wm||T.wm){const w={};keysOf(T.wm,O.wm).forEach(q=>{const v=((side[q]||L).wm||{})[q];if(v!==undefined)w[q]=v});if(keysOf(w).length)r.wm=w;else delete r.wm}
+  /* 用时：各自多出来的加上去 */
+  const more=(b,o,h)=>(+h||0)+Math.max(0,(+o||0)-(+b||0));
+  ['qsec','secBy'].forEach(c=>{if(O[c]||T[c]){r[c]={};keysOf(T[c],O[c]).forEach(k=>{r[c][k]=more((B[c]||{})[k],(O[c]||{})[k],(T[c]||{})[k])})}});
+  if(O.sec!==undefined||T.sec!==undefined)r.sec=more(B.sec,O.sec,T.sec);
+  if(strs(O.look)&&strs(T.look))r.look=[...new Set([...T.look,...O.look])];
+  if(isO(O.txt)||isO(T.txt))r.txt=Object.assign({},T.txt,O.txt);
+  if(isO(O.plays)||isO(T.plays)){r.plays={};keysOf(T.plays,O.plays).forEach(k=>{r.plays[k]=Math.max((T.plays||{})[k]||0,(O.plays||{})[k]||0)})}
+  /* 採点的结果跟着判过的题走。两边各判了各的：题数相加，结果的文字两段都留（重新打开时讲义会再算一遍） */
+  if(LIST.includes('gq')){
+    const all=R=>r.gq.every(q=>has(R,'gq',q)),G=['graded','score','judged','units','pts','result'],S=all(T)?T:all(O)?O:null;
+    if(S)G.forEach(k=>{if(S[k]!==undefined)r[k]=S[k];else delete r[k]});
+    else{
+      const add=k=>(+T[k]||0)+(+O[k]||0)-(+B[k]||0),u=(R,i)=>+((R.units||[])[i])||0;
+      r.graded=true;['score','judged'].forEach(k=>{r[k]=add(k)});if(O.pts!==undefined||T.pts!==undefined)r.pts=add('pts');
+      r.units=[0,1].map(i=>u(T,i)+u(O,i)-u(B,i));r.result=[T.result,O.result].filter(Boolean).join('\n\n');
+    }
+  }
+  ['done','askAt'].forEach(k=>{const v=[O[k],T[k]].filter(Boolean).sort().pop();if(v)r[k]=v});
+  if(r.asks)r.asks=(same(r.ask,T.ask)?T:same(r.ask,O.ask)?O:L).asks||r.asks;
+  if(O.page!==undefined)r.page=O.page;
+  const now=Math.max(Date.now(),tsOf(O),tsOf(T));r.savedAt=typeof O.savedAt==='number'?now:new Date(now).toISOString();
+  return r;
+}
+function merge3(B,O,T){
+  if(O==null||T==null)return O==null?T:O;
+  if(same(O,T))return T;
+  try{return isO(O.ans)&&isO(T.ans)?mergeRec(B,O,T):mergeAny(B,O,T,'O')}catch(e){return tsOf(T)>tsOf(O)?T:O}
+}
+
+/* ===== 答题记录：先记在这台里，按间隔传到 GitHub（每次传是一个 commit） =====
+   手机和电脑可以同时开着同一份（12/22）。每个文档记着：
+     base＝GitHub 上的那一版（sha 是它的，seen 是见过的 sha），cur＝现在的（含还没传的；seq≠synced＝有没传的），sent＝最后一次传的。
+   讲义每次交来的是一整份（put）：和它手里原来的那一版（me.view：它最后读到、交出的）比，才知道它自己改了什么，只把改的放进 cur。
+   存的时候 GitHub 说 sha 对不上（409・422：另一台先存了）→ 取回来合在一起（pull）再存。
+   以前是换个 sha 就把整份盖上去：电脑上开着没关的旧画面一存，手机上刚答的就没了。 */
+const D={};
+const doc=n=>D[n]||(D[n]={sha:null,etag:'',seen:new Set(),base:null,cur:null,sent:null,seq:0,synced:0,last:0,timer:0,err:'',chain:Promise.resolve()});
+const dpath=n=>'data/'+CFG.subject+'/'+n+'.json';
+const clone=v=>v==null?null:JSON.parse(JSON.stringify(v));
+const owe=n=>D[n].seq!==D[n].synced;   /* 有没传的 */
+/* 同一个文档的读和写排队，一次一个 */
+function turn(n,fn){const d=doc(n),p=d.chain.then(fn,fn);d.chain=p.catch(()=>{});return p}
+/* 没传的在这台里也留一份（连同 base）：App 被关掉、没有网的时候，下次打开再合、再传 */
+function stash(n){
+  const d=doc(n);
+  try{if(owe(n))localStorage.setItem(PKEY(n),JSON.stringify({data:d.cur,base:d.base,at:Date.now()}));else localStorage.removeItem(PKEY(n))}catch(e){}
+}
+/* GitHub 上的那一版取回来；这台有没传的就合在一起。clash＝刚存的时候说 sha 对不上 */
+async function pull(n,clash){
+  const d=doc(n),r=await gh(cpath(dpath(n))+refq,{ms:20000,headers:d.etag?{'If-None-Match':d.etag}:{}});
+  if(r.status===304)return;
+  if(r.status===404){if(clash){d.sha=null;d.base=null}return}
+  if(r.status!==200)throw mkErr('unavailable','读取失败（'+r.status+'）');
+  const j=await r.json(),s=j.sha;let T=null;
+  if(s!==d.sha&&d.seen.has(s))return;   /* 刚存完的几秒里 GitHub 有时还回上一版：不要 */
+  d.etag=r.headers.get('ETag')||'';
+  if(s===d.sha)return;
+  try{T=JSON.parse(b64d(j.content))}catch(e){if(d.sha)return}
+  d.cur=!owe(n)?T:same(T,d.sent)?d.cur:merge3(d.base,d.cur,T);   /* sent：上一次存上去了、只是没收到回答 */
+  d.sha=s;d.base=T;d.seen.add(s);
+  stash(n);
+  if(REC&&REC.n===n)redraw();
+}
+function loadDoc(n){return turn(n,async()=>{
+  /* 上次没传上去的（App 被关掉之类）还留在这台里：合进来补传。12/22 以前留下的没有 base，照原来的比时间 */
+  const d=doc(n),l=owe(n)?null:lget(PKEY(n));
+  await pull(n);
+  if(l&&l.data){
+    const v='base' in l?merge3(l.base,l.data,d.cur):!d.cur||tsOf(l.data)>tsOf(d.cur)?l.data:d.cur;
+    if(!same(v,d.cur)){d.cur=v;d.seq++;sched(n,800)}
+    stash(n);
+  }
+  return d.cur;
+})}
+/* 讲义交来一整份 */
+function put(n,me,v){
+  const d=doc(n);let B=me.view===undefined?d.base:me.view;v=clone(v);
+  /* 答过的题，用时比手里那一版还少＝它没把读到的记录放回去（记录来得慢，先点了别的）：只加，不当成删掉 */
+  if(B&&v&&isO(B.ans)&&isO(B.qsec)&&isO(v.qsec)&&Object.keys(B.ans).some(k=>(+v.qsec[qOf(k)]||0)<(+B.qsec[qOf(k)]||0)))B=null;
+  d.cur=d.cur==null||(B&&B===d.cur)?v:merge3(B,v,d.cur);
+  me.view=v;d.seq++;stash(n);
+  if(REC&&REC.n===n&&REC.me.view!==d.cur)redraw();
   if(document.hidden){sync(n,true).catch(()=>{});return}
   sched(n,Math.max(800,CFG.rec-(Date.now()-d.last)));
 }
 function sched(n,ms){const d=doc(n);if(d.timer)return;d.timer=setTimeout(()=>{d.timer=0;sync(n).catch(()=>{})},ms)}
-function sync(n,keep){const d=doc(n);const p=d.chain.then(()=>syncOnce(n,keep),()=>syncOnce(n,keep));d.chain=p.catch(()=>{});return p}
+const sync=(n,keep)=>turn(n,()=>syncOnce(n,keep));
 async function syncOnce(n,keep){
   const d=doc(n);
-  if(d.pend==null||d.seq===d.synced)return;
+  if(!owe(n))return;
   if(d.timer){clearTimeout(d.timer);d.timer=0}
-  const seq=d.seq,data=d.pend;
   try{
-    for(let a=0;a<3;a++){
+    for(let a=0;a<4;a++){
+      const seq=d.seq,data=d.cur;
       const body={message:'save '+n,content:b64e(JSON.stringify(data)),branch:CFG.branch};if(d.sha)body.sha=d.sha;
-      const r=await gh(cpath(dpath(n)),{method:'PUT',body,keepalive:!!keep&&body.content.length<60000});
+      d.sent=data;
+      const r=await gh(cpath(dpath(n)),{method:'PUT',body,ms:30000,keepalive:!!keep&&body.content.length<60000});
       if(r.status===200||r.status===201){
-        const j=await r.json();d.sha=(j.content&&j.content.sha)||d.sha;d.synced=seq;d.last=Date.now();d.err='';
-        if(d.seq===seq){d.pend=null;localStorage.removeItem(PKEY(n))}else sched(n,CFG.rec);
+        const j=await r.json();d.sha=(j.content&&j.content.sha)||d.sha;d.seen.add(d.sha);d.base=data;d.synced=seq;d.last=Date.now();d.err='';
+        stash(n);if(owe(n))sched(n,CFG.rec);
         return;
       }
-      if(r.status===409||r.status===422){const g=await gh(cpath(dpath(n))+refq);d.sha=g.status===200?(await g.json()).sha:null;continue}
+      if(r.status===409||r.status===422){if(a)await new Promise(r=>setTimeout(r,500*a));await pull(n,true);continue}
       throw mkErr('unavailable','GitHub 存不进去（'+r.status+'）');
     }
     throw mkErr('unavailable','GitHub 存不进去（冲突）');
   }catch(e){d.err=e.code||'unavailable';d.errMsg=e.message;d.last=Date.now();sched(n,CFG.rec);throw e}
 }
 async function syncAll(keep){
-  const rs=await Promise.allSettled(Object.keys(D).filter(n=>D[n].pend!=null&&D[n].seq!==D[n].synced).map(n=>sync(n,keep)));
+  const rs=await Promise.allSettled(Object.keys(D).filter(owe).map(n=>sync(n,keep)));
   const bad=rs.find(r=>r.status==='rejected');if(bad)throw bad.reason;
 }
-function ref(n){return{
-  async get(){const v=await loadDoc(n);return{exists:v!=null,data:()=>v==null?null:JSON.parse(JSON.stringify(v))}},
-  async set(v){queue(n,v);const d=doc(n);if(d.err)throw mkErr(d.err==='not_granted'?'not_granted':'unavailable',d.errMsg||'GitHub 存不进去')}
+function ref(n){const me={view:undefined};return{
+  async get(){
+    const v=await loadDoc(n);me.view=v;if(!/^(calchist|aupref)$/.test(n))REC={n,me};
+    return{exists:v!=null,data:()=>clone(v)};
+  },
+  async set(v){put(n,me,v);const d=doc(n);if(d.err)throw mkErr(d.err==='not_granted'?'not_granted':'unavailable',d.errMsg||'GitHub 存不进去')}
 }}
+
+/* ===== 另一台改过的，这里跟上（12/22） =====
+   回到这里时马上看一次记录，开着时每 30 秒左右看一次（带 ETag，没变不花额度）。屏幕上的答案和记录不一样了，就把这一份重新放一次
+   （记录、阅读位置由讲义自己放回去）：刚回来还没碰过、或在后台时马上放；正在做的时候，等 20 秒没人碰、也没开着小窗再放。 */
+let REC=null;                       /* 现在这一份的答题记录：{n:名字, me:{view}} */
+let HNOW='',BACK=0,freshAt=0,redrawT=0;   /* HNOW：现在这一份的网页（放进 iframe 的那一整份）；BACK：什么时候回到这里的 */
+const shown=v=>['ans','dk','gq','ask'].map(k=>{const s=JSON.stringify(canon((v||{})[k]));return !s||s==='{}'||s==='[]'||s==='null'?'':s}).join('\n');
+const stale=()=>!!REC&&!VIEW&&REC.me.view!==doc(REC.n).cur&&shown(REC.me.view)!==shown(doc(REC.n).cur);
+function redraw(){
+  clearTimeout(redrawT);
+  if(!HNOW||!stale())return;
+  if(!PEND&&(document.hidden||LAST<BACK||(Date.now()-LAST>=CFG.quiet&&!UI.over&&!UI.typing)))show(HNOW,false);
+  else redrawT=setTimeout(redraw,1000);
+}
+async function fresh(){
+  freshAt=Date.now();
+  if(!REC||VIEW||document.hidden||!tk())return;
+  const n=REC.n;await turn(n,()=>pull(n)).catch(()=>{});
+}
+function back(){if(Date.now()-BACK<2000)return;BACK=Date.now();fresh()}
 
 /* ===== 阅读位置只存在这台手机里，不传 GitHub（12/8 本人定）。以前没传上去、留在手机里的那份接着用 ===== */
 const LKEY=n=>'renga.local.'+CFG.subject+'.'+n;
@@ -306,7 +434,7 @@ async function poll(){
     else if(r.status===404&&!CUR.page)bootMsg('私有库里还没有 live/'+CFG.subject+'.json（还没有讲义）。',true);
     else if(r.status!==304&&!CUR.page)bootMsg('读不到现在这一份（'+r.status+'）。',true);
   }catch(e){if(!CUR.page&&e.code!=='not_granted')bootMsg('连不上 GitHub（'+e.message+'）。',true)}
-  if(!document.hidden&&tk())pollT=setTimeout(poll,CFG.poll);
+  if(!document.hidden&&tk()){pollT=setTimeout(poll,CFG.poll);if(Date.now()-freshAt>=CFG.poll*2.9)fresh()}
 }
 function onPtr(){
   SCB.forEach(cb=>{try{cb(stSnap())}catch(e){}});
@@ -403,7 +531,7 @@ function loadPage(){
       h=inject(skinOld(h),'window.claude=parent.__rengaClaude;');
       await syncAll().catch(()=>{});
       if(WANT.kind!=='now')return '';   /* 等的时候又点了一份旧的 */
-      show(h,false);CUR={page:p,rev};VIEW=null;setView();
+      show(h,false);HNOW=h;CUR={page:p,rev};VIEW=null;setView();
       document.title=PTR.title||CFG.label;
       return '';
     }catch(e){if(!CUR.page)bootMsg(e.message+'。',true);return e.message||'打不开'}
@@ -790,6 +918,7 @@ function hook(f){
   try{
     const w=f.contentWindow,d=w.document,mark=()=>{LAST=Date.now()};
     ['pointerdown','touchstart','keydown','input','scroll'].forEach(t=>d.addEventListener(t,mark,{capture:true,passive:true}));
+    w.addEventListener('focus',()=>{if(live())back()});   /* 电脑上从别的窗口点回来 */
     /* 往下滑让开，往上滑回来（左右翻页不算） */
     const tops=new WeakMap();
     d.addEventListener('scroll',e=>{
@@ -845,7 +974,7 @@ function showSetup(m){dropPend();$('#setup').hidden=false;$('#boot').hidden=true
 /* 令牌失效：重新贴好以后从头载入（12/8：以前贴好了还停在这一页，要等下一份讲义才回去） */
 function onBadToken(){
   localStorage.removeItem(TKEY);clearTimeout(pollT);clearTimeout(swapT);
-  CUR={page:'',rev:''};ETAG='';SHETAG='';SHPAGE=null;VIEW=null;WANT={kind:'now'};
+  CUR={page:'',rev:''};ETAG='';SHETAG='';SHPAGE=null;VIEW=null;WANT={kind:'now'};REC=null;HNOW='';
   if(sh.open){sh.removeAttribute('data-closing');sh.close()}
   setView();showSetup('令牌失效了，或者权限不够：重新贴一次。');
 }
@@ -865,8 +994,10 @@ $('#retry').addEventListener('click',()=>{bootMsg('连接中…',false);poll()})
 function start(){if(!CUR.page)bootMsg('连接中…',false);poll()}
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){clearTimeout(pollT);setTimeout(()=>syncAll(true).catch(()=>{}),30)}
-  else if(tk())poll();
+  else if(tk()){poll();back()}
 });
+addEventListener('focus',back);
+addEventListener('pageshow',e=>{if(e.persisted&&tk()){poll();back()}});
 addEventListener('pagehide',()=>{syncAll(true).catch(()=>{})});
 if(tk())start();else showSetup('');
 </script>
