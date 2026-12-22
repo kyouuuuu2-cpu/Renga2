@@ -253,7 +253,7 @@ function mergeAny(B,O,T,late){   /* late：都改过时用哪边（'O'・'T'） 
 const tsOf=v=>{const x=v&&(v.savedAt||v.at);return typeof x==='number'?x:(Date.parse(x||'')||0)};
 function mergeRec(B,O,T){
   B=B||{};const late=tsOf(T)>tsOf(O)?'T':'O',L=late==='T'?T:O;
-  const r=mergeAny(B,O,T,late),has=(R,k,q)=>Array.isArray(R[k])&&R[k].includes(q);
+  const r={...mergeAny(B,O,T,late)},has=(R,k,q)=>Array.isArray(R[k])&&R[k].includes(q);
   const CELL=['ans','cx','cd'],LIST=['dk','gq'].filter(k=>Array.isArray(O[k])||Array.isArray(T[k])),side={};
   const part=(R,q)=>[...CELL.map(c=>keysOf(R[c]).filter(k=>qOf(k)===q).sort().map(k=>[k,R[c][k]])),...LIST.map(k=>has(R,k,q))];
   const pick=q=>{
@@ -292,7 +292,8 @@ function mergeRec(B,O,T){
 }
 function merge3(B,O,T){
   if(O==null||T==null)return O==null?T:O;
-  if(same(O,T))return T;
+  if(same(O,T)||same(O,B))return T;
+  if(same(T,B))return O;
   try{return isO(O.ans)&&isO(T.ans)?mergeRec(B,O,T):mergeAny(B,O,T,'O')}catch(e){return tsOf(T)>tsOf(O)?T:O}
 }
 
