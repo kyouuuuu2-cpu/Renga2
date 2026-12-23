@@ -98,6 +98,16 @@ iframe.fr.vw{top:calc(48px + env(safe-area-inset-top,0px));height:calc(100% - 48
   @starting-style{#sh[open]:not([data-closing]){opacity:1;transform:translateY(100%)}}
 }
 @media (prefers-reduced-motion:reduce){#sh{transition-duration:.1s}}
+/* 电脑・iPad（12/24）：书架从右边出来，只占一条，讲义还看得见。横过来的手机不算（高 480 以下照旧） */
+@media (min-width:740px) and (min-height:480px){
+  #sh{inset:0 0 0 auto;width:420px;height:100%;border-radius:22px 0 0 22px;box-shadow:-10px 0 34px rgba(0,0,0,.14)}
+  .shHead{padding-top:calc(16px + env(safe-area-inset-top,0px));cursor:auto}.grab{display:none}
+  @media (prefers-reduced-motion:no-preference){
+    #sh{transform:translateX(100%)}
+    #sh[open]:not([data-closing]){transform:none}
+    @starting-style{#sh[open]:not([data-closing]){transform:translateX(100%)}}
+  }
+}
 #sh::backdrop{background:rgba(0,0,0,0);overflow:hidden;overscroll-behavior:contain;transition:background-color .28s}
 #sh[open]:not([data-closing])::backdrop{background:rgba(0,0,0,calc(.28*(1 - var(--pull,0))))}
 #sh.pull::backdrop{transition:none}
@@ -426,7 +436,7 @@ const stale=()=>!!REC&&!VIEW&&REC.me.view!==doc(REC.n).cur&&shown(REC.me.view)!=
 function redraw(){
   clearTimeout(redrawT);
   if(!HNOW||!stale())return;
-  if(!PEND&&(document.hidden||LAST<BACK||(Date.now()-LAST>=CFG.quiet&&!UI.over&&!UI.typing)))show(HNOW,false);
+  if(!PEND&&(document.hidden||LAST<BACK||(Date.now()-LAST>=CFG.quiet&&!UI.over&&!UI.typing&&!calcing())))show(HNOW,false);
   else redrawT=setTimeout(redraw,1000);
 }
 async function fresh(){
@@ -678,7 +688,7 @@ if(!('closedBy' in HTMLDialogElement.prototype)){
 }
 /* 往下拉收起（12/9 本人要的）：按住顶上那一块往下拉；或者列表已经在最上面、手指接着往下拉。
    书架跟着手指走（背景跟着变亮），松手时拉过 110px、或者往下甩得快就收起，不然弹回去 */
-const PULL={on:false,y0:0,dy:0,pts:[]};
+const PULL={on:false,y0:0,dy:0,pts:[]},SIDE=matchMedia('(min-width:740px) and (min-height:480px)');   /* 大屏的书架在右边：不往下拉 */
 function pullStart(y,t){PULL.on=true;PULL.y0=y;PULL.dy=0;PULL.pts=[[y,t]];sh.style.transition='none';sh.classList.add('pull')}
 function pullMove(y,t){
   PULL.dy=Math.max(0,y-PULL.y0);PULL.pts.push([y,t]);if(PULL.pts.length>6)PULL.pts.shift();
@@ -693,7 +703,7 @@ function pullEnd(){
 }
 (()=>{
   const hd=$('#shHd');let id=null,y0=0;
-  hd.addEventListener('pointerdown',e=>{if(!e.isPrimary||e.button>0)return;id=e.pointerId;y0=e.clientY});
+  hd.addEventListener('pointerdown',e=>{if(!e.isPrimary||e.button>0||SIDE.matches)return;id=e.pointerId;y0=e.clientY});
   hd.addEventListener('pointermove',e=>{
     if(e.pointerId!==id)return;
     if(!PULL.on){if(e.clientY-y0<=8)return;pullStart(e.clientY,e.timeStamp);try{hd.setPointerCapture(id)}catch(x){}}
@@ -704,7 +714,7 @@ function pullEnd(){
   /* 列表：手指按下时列表在最上面、而且先往下动，才算拉书架（一开始就往上推＝照常滚列表）。
      iPhone 一开始滚动，后面的 touchmove 就拦不住了，所以从第一下往下动就接手 */
   let ty=0,ok=false;
-  shL.addEventListener('touchstart',e=>{ok=e.touches.length===1&&shL.scrollTop<=0;ty=ok?e.touches[0].clientY:0},{passive:true});
+  shL.addEventListener('touchstart',e=>{ok=!SIDE.matches&&e.touches.length===1&&shL.scrollTop<=0;ty=ok?e.touches[0].clientY:0},{passive:true});
   shL.addEventListener('touchmove',e=>{
     if(e.touches.length!==1){ok=false;pullEnd();return}
     const y=e.touches[0].clientY;
@@ -722,6 +732,8 @@ function pullEnd(){
 
 /* 右下角的按钮：书架有 2 份以上、在看现在这一份时才有；往下滑、讲义里开着小窗（计算器、查词）或在打字时让开 */
 const UI={down:false,over:false,typing:false};
+/* 大屏的讲义（<html class=desk>）：计算器一直开着、格子一直选着，不算小窗、也不算打字。算到一半（calc：选了格子、式子还没填）才算在忙 */
+const calcing=()=>{try{const c=FR.contentDocument.documentElement.classList;return c.contains('desk')&&c.contains('calc')}catch(e){return false}};
 function updBtn(){
   const b=$('#shB');
   b.hidden=!CUR.page||FR.hidden||shelfItems().length<1;   /* 12/9：看旧的一份时也在（顶上一条不再有「书架」） */
@@ -959,7 +971,7 @@ function hook(f){
     new MutationObserver(()=>{if(!raf)raf=requestAnimationFrame(ov)}).observe(d.documentElement,{subtree:true,attributes:true,attributeFilter:['class','open']});
     /* 在打字：键盘上面那一块别挡 */
     const field=t=>!!(t&&t.matches&&t.matches('input:not([type=button]):not([type=checkbox]):not([type=radio]):not([type=range]):not([type=submit]),textarea,select,[contenteditable]:not([contenteditable=false])'));
-    const ty=()=>{if(!live())return;const v=field(d.activeElement);if(v!==UI.typing){UI.typing=v;updBtn()}};
+    const ty=()=>{if(!live())return;const a=d.activeElement,v=field(a)&&!(d.documentElement.classList.contains('desk')&&a.matches('.num,select'));if(v!==UI.typing){UI.typing=v;updBtn()}};
     d.addEventListener('focusin',ty,true);
     d.addEventListener('focusout',()=>setTimeout(ty,0),true);
   }catch(e){}
