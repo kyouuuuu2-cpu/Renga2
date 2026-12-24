@@ -104,6 +104,7 @@ iframe.fr.vw{top:calc(48px + env(safe-area-inset-top,0px));height:calc(100% - 48
 @media (min-width:740px) and (min-height:480px){
   #sh{inset:0 0 0 auto;width:420px;height:100%;border-radius:22px 0 0 22px;box-shadow:-10px 0 34px rgba(0,0,0,.14)}
   .shHead{padding-top:calc(16px + env(safe-area-inset-top,0px));cursor:auto}.grab{display:none}
+  #shL{scrollbar-width:none}   /* 滚动条不显示（12/24 本人），滚轮・触控板照样滑 */
   @media (prefers-reduced-motion:no-preference){
     #sh{transform:translateX(100%)}
     #sh[open]:not([data-closing]){transform:none}
