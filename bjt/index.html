@@ -21,8 +21,9 @@
 <link rel="manifest" href="manifest.webmanifest">
 <style>
 :root{--bg:#F2F2EF;--ink:#262626;--mut:#66635E;--acc:#7E4520;--acc-bg:#F3E7DC;--ng:#8E4A3C;--card:#fff;--tint:#E8E6E1;--line:rgba(0,0,0,.08);
-  /* 动效（12/8，和讲义模板同一套）：点了马上有反应；出来的东西从它贴着的那条边滑进来，走的时候快一点 */
-  --e-ui:cubic-bezier(.3,.75,.1,1)}
+  /* 动效（12/24 统一，和讲义模板同一套，说明在 Renga 的 kit/index.html「动效」）：一条曲线、三种时长（反应 --t-fb、来 --t-in、走 --t-out）。
+     书架・顶栏＝从贴着的边滑进来、原路回去；别的（换讲义、横幅、图标）＝原地只淡，不挪不缩不转；按下＝缩到 .96 */
+  --e-ui:cubic-bezier(.3,.75,.1,1);--t-fb:.15s;--t-in:.36s;--t-out:.22s}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans","Noto Sans SC",sans-serif;-webkit-text-size-adjust:100%}
 :lang(ja){font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP","PingFang SC",sans-serif}
 [hidden]{display:none!important}
@@ -45,24 +46,25 @@ button{font:inherit;-webkit-tap-highlight-color:transparent}
 
 /* 书架的按钮：右下角的一颗玻璃。往下滑、讲义里开着小窗或在打字时让开 */
 #shB,#shC{position:fixed;inset:auto calc(16px + env(safe-area-inset-right,0px)) calc(34px + env(safe-area-inset-bottom,0px)) auto;z-index:20;box-sizing:border-box;width:50px;height:50px;margin:0;padding:0;display:grid;place-items:center;border-radius:25px;color:var(--ink);border:1px solid rgba(255,255,255,.75);background:rgba(255,255,255,.55);-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);box-shadow:0 8px 22px rgba(0,0,0,.16),0 0 0 1px rgba(0,0,0,.05);overflow:visible}
-#shB{transition:opacity .2s,transform .2s,visibility 0s}
-#shB.away{opacity:0;visibility:hidden;transition:opacity .2s,transform .2s,visibility 0s .2s}
-@media (prefers-reduced-motion:no-preference){#shB.away{transform:translateY(24px) scale(.9)}#shB:active{transform:scale(.94)}
-  /* 第一次出现：缩一点、淡入，不是一帧冒出来 */
-  @starting-style{#shB:not(.away){opacity:0;transform:scale(.85)}}}
+#shB{transition:opacity var(--t-in),transform var(--t-fb),visibility 0s}
+#shB.away{opacity:0;visibility:hidden;transition:opacity var(--t-out),visibility 0s var(--t-out)}
+/* 第一次出现：淡入，不是一帧冒出来 */
+@starting-style{#shB:not(.away){opacity:0}}
+@media (prefers-reduced-motion:no-preference){#shB:active{transform:scale(.96)}}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){#shB,#shC{background:rgba(255,255,255,.94)}}
 /* 书架开着时，同一个位置是「收起」（12/9 本人：在哪儿开就在哪儿关，不要右上角的「完成」）。
    它在书架（dialog）里面、用 popover 放到最上层，所以盖在书架上面、也不会被书架挡住点不到；
-   打开时书架图标转着淡出、× 转进来，收起时倒过来，最后和下面那颗书架按钮完全重合 */
+   打开时书架图标淡成 ×，收起时倒过来，最后和下面那颗书架按钮完全重合 */
 #shC:not(:popover-open){display:none}
-#shC>.ic{grid-area:1/1;transition:opacity .22s,transform .32s var(--e-ui)}
-#shC>.i2{opacity:1;transform:none}
-#shC>.i1{opacity:0;transform:rotate(-60deg) scale(.6)}
-@starting-style{#shC>.i2{opacity:0;transform:rotate(60deg) scale(.6)}#shC>.i1{opacity:1;transform:none}}
-#sh[data-closing] #shC>.i2{opacity:0;transform:rotate(60deg) scale(.6)}
-#sh[data-closing] #shC>.i1{opacity:1;transform:none}
-@media (prefers-reduced-motion:no-preference){#shC:active{transform:scale(.94)}}
-@media (prefers-reduced-motion:reduce){#shC>.ic{transition-duration:.01s}}
+#shC{transition:transform var(--t-fb)}
+#shC>.ic{grid-area:1/1;transition:opacity var(--t-in)}
+#sh[data-closing] #shC>.ic{transition-duration:var(--t-out)}
+#shC>.i2{opacity:1}
+#shC>.i1{opacity:0}
+@starting-style{#shC>.i2{opacity:0}#shC>.i1{opacity:1}}
+#sh[data-closing] #shC>.i2{opacity:0}
+#sh[data-closing] #shC>.i1{opacity:1}
+@media (prefers-reduced-motion:no-preference){#shC:active{transform:scale(.96)}}
 
 /* 看旧的一份：顶上一条，讲义放在它下面 */
 #vbar{position:fixed;inset:0 0 auto 0;z-index:15;height:48px;padding-top:env(safe-area-inset-top,0px);display:flex;align-items:center;background:var(--bg);box-shadow:0 1px 0 var(--line)}
@@ -87,8 +89,8 @@ iframe.fr.vw{top:calc(48px + env(safe-area-inset-top,0px));height:calc(100% - 48
 
 /* 书架：从下面拉出来的一张（dialog，showModal） */
 #sh{position:fixed;inset:auto 0 0 0;box-sizing:border-box;width:100%;max-width:none;height:calc(100% - 54px - env(safe-area-inset-top,0px));max-height:none;margin:0;padding:0;border:0;border-radius:22px 22px 0 0;background:var(--bg);color:var(--ink);box-shadow:0 -10px 34px rgba(0,0,0,.18);overflow:hidden;overscroll-behavior:contain;
-  opacity:0;transition-property:opacity,transform;transition-duration:.38s;transition-timing-function:var(--e-ui)}
-#sh[data-closing]{transition-duration:.26s}
+  opacity:0;transition-property:opacity,transform;transition-duration:var(--t-in);transition-timing-function:var(--e-ui)}
+#sh[data-closing]{transition-duration:var(--t-out)}
 /* 进来用 @starting-style；出去先加 data-closing 滑下去，再 close()（所以不过渡 display/overlay：关了马上就不挡手） */
 #sh[open]{display:flex;flex-direction:column}
 #sh[open]:not([data-closing]){opacity:1}
@@ -109,7 +111,8 @@ iframe.fr.vw{top:calc(48px + env(safe-area-inset-top,0px));height:calc(100% - 48
     @starting-style{#sh[open]:not([data-closing]){transform:translateX(100%)}}
   }
 }
-#sh::backdrop{background:rgba(0,0,0,0);overflow:hidden;overscroll-behavior:contain;transition:background-color .28s}
+#sh::backdrop{background:rgba(0,0,0,0);overflow:hidden;overscroll-behavior:contain;transition:background-color var(--t-in) var(--e-ui)}
+#sh[data-closing]::backdrop{transition-duration:var(--t-out)}
 #sh[open]:not([data-closing])::backdrop{background:rgba(0,0,0,calc(.28*(1 - var(--pull,0))))}
 #sh.pull::backdrop{transition:none}
 @starting-style{#sh[open]:not([data-closing])::backdrop{background:rgba(0,0,0,0)}}
@@ -525,10 +528,10 @@ function inject(h,js){
   return m?h.replace(m[0],m[0]+tag):tag+h;
 }
 /* ===== 换讲义（12/8）：新的一份先在上面一层载入（透明、点不到），讲义说「放好了」（记录、阅读位置都放回去：模板里的 ready()）
-   或载入后最多等 2.5 秒，再带 8px 上浮淡入盖上去，旧的随后拿掉——不白屏、不跳。第一次打开从「连接中…」淡入。
+   或载入后最多等 2.5 秒，再原地淡入盖上去，旧的随后拿掉——不白屏、不跳。第一次打开从「连接中…」淡入。
    看旧讲义的顶栏也在这一刻一起滑进／滑出（view：这一层放在顶栏下面） ===== */
 const RM=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
-const EUI='cubic-bezier(.3,.75,.1,1)';
+const EUI='cubic-bezier(.3,.75,.1,1)',T_IN=360,T_OUT=220;   /* 和 CSS 的 --e-ui・--t-in・--t-out 一样 */
 let FR=$('#f'),PEND=null;
 function dropPend(){if(PEND){clearTimeout(PEND.t);PEND.f.remove();PEND=null}}
 function show(h,view){
@@ -545,14 +548,14 @@ function show(h,view){
 window.__rengaReady=w=>{if(PEND&&PEND.f.contentWindow===w)landFrame(PEND)};
 function landFrame(p){
   if(PEND!==p||p.done)return;p.done=true;clearTimeout(p.t);PEND=null;
-  const old=FR,first=old.hidden,f=p.f;
+  const old=FR,f=p.f;
   old.removeAttribute('id');f.id='f';FR=f;f.style.pointerEvents='';
   UI.down=UI.over=UI.typing=false;
   $('#boot').hidden=true;$('#setup').hidden=true;
   viewUI();
   const done=()=>{f.style.opacity='';if(old!==FR)old.remove()};
   if(RM()){done();updBtn();return}
-  const a=f.animate([{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:first?420:260,easing:EUI});
+  const a=f.animate([{opacity:0},{opacity:1}],{duration:T_IN,easing:EUI});
   f.style.opacity='';a.onfinish=a.oncancel=done;
   updBtn();
 }
@@ -642,7 +645,7 @@ function openSheet(){
   sh.removeAttribute('data-closing');sh.style.transform='';sh.style.transition='';
   renderShelf();
   if(!sh.open)sh.showModal();
-  /* × 等书架第一帧画出来再转进来（41 行的第一帧较重，同一帧开始的话转的过程被吃掉） */
+  /* × 等书架第一帧画出来再淡进来（41 行的第一帧较重，同一帧开始的话过程被吃掉） */
   requestAnimationFrame(()=>{if(sh.open&&!sh.hasAttribute('data-closing'))shCOn()});
   centerSeen();try{sh.focus({preventScroll:true})}catch(e){}
   loadShelf().then(ch=>{if(ch){updBtn();if(sh.open&&!ROWBUSY)renderShelf(true)}});
@@ -652,7 +655,7 @@ function closeSheet(){
   if(!sh.open)return Promise.resolve();
   if(closing)return closing;
   sh.style.transition='';sh.setAttribute('data-closing','');sh.style.transform='';
-  const ms=matchMedia('(prefers-reduced-motion: reduce)').matches?110:290;
+  const ms=matchMedia('(prefers-reduced-motion: reduce)').matches?110:T_OUT+30;
   closing=new Promise(r=>setTimeout(r,ms)).then(()=>{closing=null;if(sh.hasAttribute('data-closing')){shCOff();sh.close();sh.removeAttribute('data-closing')}});
   return closing;
 }
@@ -757,13 +760,13 @@ function viewUI(){
   if(bar._a){bar._a.cancel();bar._a=null}
   if(v===!bar.hidden)return;
   if(RM()){bar.hidden=!v;return}
-  if(v){bar.hidden=false;bar._a=bar.animate([{transform:'translateY(-100%)'},{transform:'none'}],{duration:360,easing:EUI})}
-  else{const a=bar.animate([{transform:'none'},{transform:'translateY(-100%)'}],{duration:240,easing:EUI,fill:'forwards'});bar._a=a;a.onfinish=()=>{if(bar._a!==a)return;bar.hidden=true;a.cancel();bar._a=null}}
+  if(v){bar.hidden=false;bar._a=bar.animate([{transform:'translateY(-100%)'},{transform:'none'}],{duration:T_IN,easing:EUI})}
+  else{const a=bar.animate([{transform:'none'},{transform:'translateY(-100%)'}],{duration:T_OUT,easing:EUI,fill:'forwards'});bar._a=a;a.onfinish=()=>{if(bar._a!==a)return;bar.hidden=true;a.cancel();bar._a=null}}
 }
-/* 横幅（新的一份到了）：从上面落下来、往上淡出 */
-function dropIn(e){if(e._a){e._a.cancel();e._a=null}e._out=false;e.hidden=false;if(RM())return;e._a=e.animate([{opacity:0,transform:'translateY(-12px) scale(.98)'},{opacity:1,transform:'none'}],{duration:380,easing:EUI})}
+/* 横幅（新的一份到了）：原地淡入、淡出 */
+function dropIn(e){if(e._a){e._a.cancel();e._a=null}e._out=false;e.hidden=false;if(RM())return;e._a=e.animate([{opacity:0},{opacity:1}],{duration:T_IN,easing:EUI})}
 function dropOut(e){if(e.hidden||e._out)return;if(RM()){e.hidden=true;return}if(e._a)e._a.cancel();e._out=true;
-  const a=e.animate([{opacity:1,transform:'none'},{opacity:0,transform:'translateY(-8px)'}],{duration:200,easing:'ease-in',fill:'forwards'});e._a=a;a.onfinish=()=>{e.hidden=true;e._out=false;a.cancel();e._a=null}}
+  const a=e.animate([{opacity:1},{opacity:0}],{duration:T_OUT,easing:EUI,fill:'forwards'});e._a=a;a.onfinish=()=>{e.hidden=true;e._out=false;a.cancel();e._a=null}}
 let vNoteT=0;
 function vNote(s){const e=$('#vS');clearTimeout(vNoteT);e.textContent=s||'只能看';e.classList.toggle('ng',!!s);if(s)vNoteT=setTimeout(()=>vNote(''),5000)}
 /* 旧的一份用的 window.claude：答题记录从它自己的 data 文件夹读，set 不存；阅读位置按那一份分开存在手机里 */
@@ -837,7 +840,7 @@ details.grp{overflow:hidden}
 details.grp > summary::after,details.grp[open] > summary::after{content:"";width:14px;height:14px;background:var(--ink-soft);
   -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 5l7 7-7 7'/%3E%3C/svg%3E") center/contain no-repeat;
   mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 5l7 7-7 7'/%3E%3C/svg%3E") center/contain no-repeat;
-  transition:transform .2s}
+  transition:transform .15s}
 details.grp[open] > summary::after{transform:rotate(90deg)}
 </style>`;
 /* 更早的讲义的样子（12/9 本人：「要你决定的」全都统一）。工具箱模板做的讲义（10 份以后）已经整份换成现在的模板（网页里有
@@ -886,7 +889,7 @@ const OLD_SKIN=`<style id="renga-skin">
       if(RM()||document.hidden){if(!v)row.style.display='none';return}
       const cs=getComputedStyle(row),full=Object.assign(box(cs,1),{opacity:1}),zero=Object.assign(box(cs,0),{opacity:0});
       row.style.overflow='hidden';
-      a=row.animate(v?[zero,{opacity:0,offset:.35},full]:[full,{opacity:0,offset:.4},zero],{duration:v?360:280,easing:E});
+      a=row.animate(v?[zero,full]:[full,zero],{duration:v?360:220,easing:E});
       a.onfinish=()=>{a=null;row.style.overflow='';if(!on)row.style.display='none'}};
     const hide=force=>{clearTimeout(t);if(force!==true&&bad()){t=setTimeout(hide,10000);return}set(false)};
     const peek=()=>{clearTimeout(t);set(true);t=setTimeout(hide,10000)};
