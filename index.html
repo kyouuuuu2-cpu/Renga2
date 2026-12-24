@@ -732,8 +732,8 @@ function pullEnd(){
 
 /* 右下角的按钮：书架有 2 份以上、在看现在这一份时才有；往下滑、讲义里开着小窗（计算器、查词）或在打字时让开 */
 const UI={down:false,over:false,typing:false};
-/* 大屏的讲义（<html class=desk>）：计算器一直开着、格子一直选着，不算小窗、也不算打字。算到一半（calc：选了格子、式子还没填）才算在忙 */
-const calcing=()=>{try{const c=FR.contentDocument.documentElement.classList;return c.contains('desk')&&c.contains('calc')}catch(e){return false}};
+/* 大屏的讲义（<html class=desk>）：计算器一直开着、格子一直选着，不算小窗、也不算打字。算到一半（ccbusy：选了格子、式子还没填）才算在忙 */
+const calcing=()=>{try{const c=FR.contentDocument.documentElement.classList;return c.contains('desk')&&c.contains('ccbusy')}catch(e){return false}};
 function updBtn(){
   const b=$('#shB');
   b.hidden=!CUR.page||FR.hidden||shelfItems().length<1;   /* 12/9：看旧的一份时也在（顶上一条不再有「书架」） */
