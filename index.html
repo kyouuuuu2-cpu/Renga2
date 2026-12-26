@@ -176,11 +176,13 @@ iframe.fr.vw{top:calc(48px + env(safe-area-inset-top,0px));height:calc(100% - 48
   <h1><img src="icons/icon-192.png" alt="">簿記</h1>
   <p id="bootM" class="mut">连接中…</p>
   <button type="button" id="retry" hidden><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v4.5h-4.5"/></svg>再试一次</button>
+  <button type="button" id="reTk" hidden>重新贴令牌</button>
 </section>
 <section class="box" id="setup" hidden>
   <h1><img src="icons/icon-192.png" alt="">簿記</h1>
   <p>第一次打开：把 GitHub 令牌（github_pat_ 开头的那串）贴进来。</p>
   <p class="mut">令牌只存在这台设备的这个 App（或浏览器）里，每台设备各贴一次。讲义和答题记录都在私有库 Renga 里，没有令牌读不到。</p>
+  <p class="mut">在 GitHub 做令牌时：Repository access 只选 Renga；权限里 Contents 和 Pull requests 都选 Read and write。</p>
   <input id="tk" type="password" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="github_pat_…" aria-label="GitHub 令牌">
   <button type="button" id="tkB"><svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"/></svg>保存</button>
   <p id="msg" class="mut" role="status"></p>
@@ -221,19 +223,24 @@ const mkErr=(code,msg)=>{const e=new Error(msg||code);e.code=code;return e};
 const RAW={headers:{'Accept':'application/vnd.github.raw+json'}};
 
 async function gh(path,o){
-  o=o||{};
-  const h=Object.assign({'Accept':'application/vnd.github+json','Authorization':'Bearer '+tk()},o.headers||{});
+  o=o||{};const T=tk();if(!T)throw mkErr('not_granted','还没有令牌');
+  const h=Object.assign({'Accept':'application/vnd.github+json','Authorization':'Bearer '+T},o.headers||{});
   if(o.body)h['Content-Type']='application/json';
   let r;
-  /* ms：最多等多久（答题记录的读写一个接一个排队，前一个卡住了——手机切到后台时会这样——后面的都存不了） */
-  const ab=o.ms?new AbortController():null,abT=ab?setTimeout(()=>ab.abort(),o.ms):0;
-  try{r=await fetch(API+path,{method:o.method||'GET',headers:h,body:o.body?JSON.stringify(o.body):undefined,cache:'no-store',keepalive:!!o.keepalive,signal:ab?ab.signal:undefined})}
-  catch(e){throw mkErr('unavailable','网络不通')}
-  finally{clearTimeout(abT)}
-  if(r.status===401){onBadToken();throw mkErr('not_granted','令牌失效了')}
+  /* 每个请求都有「最多等多久」（ms，连内容收完在内；没写＝30 秒）：手机切到后台时，有的请求会一直没有回音，后面排队的就都动不了（12/26 起指针、网页、录音也有） */
+  const ab=new AbortController(),abT=setTimeout(()=>ab.abort(),o.ms||30000);
+  try{r=await fetch(API+path,{method:o.method||'GET',headers:h,body:o.body?JSON.stringify(o.body):undefined,cache:'no-store',keepalive:!!o.keepalive,signal:ab.signal})}
+  catch(e){clearTimeout(abT);throw mkErr('unavailable','网络不通')}
+  if(r.status===401){
+    /* 晚回来的旧请求、GitHub 偶尔误回一次：不能把好的令牌删掉。是不是现在这个令牌、再问一次还是 401，才算失效 */
+    if(T!==tk()||!await tkDead(T))throw mkErr('unavailable','GitHub 没认出来，等一会儿再试');
+    if(T===tk())onBadToken();throw mkErr('not_granted','令牌失效了')}
   if(r.status===429||(r.status===403&&r.headers.get('X-RateLimit-Remaining')==='0'))throw mkErr('rate_limited','太频繁，等一会儿');
   if(r.status===403)throw mkErr('not_granted','令牌没有这个权限');
   return r;
+}
+async function tkDead(T){
+  try{return (await fetch(API+'/repos/'+CFG.owner+'/'+CFG.repo,{headers:{'Accept':'application/vnd.github+json','Authorization':'Bearer '+T},cache:'no-store',signal:AbortSignal.timeout?AbortSignal.timeout(15000):undefined})).status===401}catch(e){return false}
 }
 /* 读一个 JSON 文件：没有 → null */
 async function getJson(p){
@@ -249,21 +256,34 @@ async function getJson(p){
      就算一下存的那份，一样就直接用；不知道、或不一样，带 ETag 问一次，没变（304）用存的。先有指针（令牌还管用）才放上来。
    - 记录每次照样从 GitHub 取最新的，只是早点去取：上次那一份的，跟指针一起取（early）；换新的一份、开旧的一份，跟网页一起取。 */
 const sha12=async t=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-1',new TextEncoder().encode(t))),b=>b.toString(16).padStart(2,'0')).join('').slice(0,12);
+const HEX=/^[0-9a-f]{12}$/;
 async function pageHtml(p,what,rev,files){
-  const key='https://renga.page/'+CFG.owner+'/'+CFG.repo+'/'+(files?CFG.files:CFG.branch)+'/'+p;let c=null,old=null,et='';
-  try{c=await caches.open('renga-pages');const hit=await c.match(key);if(hit){old=await hit.text();et=hit.headers.get('X-ETag')||'';if(rev&&await sha12(old)===rev)return old}}catch(e){}
-  const r=await gh(cpath(p)+(files?'?ref='+encodeURIComponent(CFG.files):refq),{headers:Object.assign(et&&old!=null?{'If-None-Match':et}:{},RAW.headers)});
-  if(r.status===304&&old!=null)return old;
-  if(r.status!==200)throw mkErr('unavailable',what+'读不出来（'+r.status+'）');
-  const h=await r.text(),tag=r.headers.get('ETag')||'';
-  if(c)c.put(key,new Response(h,{headers:{'Content-Type':'text/html; charset=utf-8','X-ETag':tag}})).catch(()=>{});
-  return h;
+  const key='https://renga.page/'+CFG.owner+'/'+CFG.repo+'/'+(files?CFG.files:CFG.branch)+'/'+p,sum=HEX.test(rev||'');let c=null,old=null,et='';
+  try{c=await caches.open('renga-pages');const hit=await c.match(key);if(hit){old=await hit.text();et=hit.headers.get('X-ETag')||'';const m=hit.headers.get('X-Sum'),n=rev||m?await sha12(old):'';if(rev&&n===rev)return old;if(m&&n!==m){old=null;et=''}}}catch(e){}   /* X-Sum：存的时候算好的；对不上＝存的这份坏了，当没有 */
+  /* 知道该是哪一版（rev）、存的那份又对不上：不带 ETag 整份重取——存的坏了的话，带着去问只会回「没变」。
+     取回来还对不上（刚发完的几秒里 GitHub 有时还回上一版）：隔 2 秒再取，三次都不对就先用着、不存 */
+  for(let k=0;;k++){
+    const r=await gh(cpath(p)+(files?'?ref='+encodeURIComponent(CFG.files):refq),{ms:60000,headers:Object.assign(!sum&&et&&old!=null?{'If-None-Match':et}:{},RAW.headers)});
+    if(r.status===304&&old!=null)return old;
+    if(r.status!==200)throw mkErr('unavailable',what+'读不出来（'+r.status+'）');
+    let h;try{h=await r.text()}catch(e){throw mkErr('unavailable','网络不通')}
+    if(sum&&await sha12(h)!==rev){if(k<2){await new Promise(f=>setTimeout(f,2000));continue}return h}
+    const tag=r.headers.get('ETag')||'';
+    if(c)c.put(key,new Response(h,{headers:{'Content-Type':'text/html; charset=utf-8','X-ETag':tag,'X-Sum':await sha12(h)}})).catch(()=>{});
+    return h;
+  }
 }
 /* 上次那一份：{page, rev, docs:[讲义读过的记录]} */
 const LASTK='renga.last.'+CFG.subject;
 let LASTP=null,PRE=null;   /* PRE：指针回来以前先拿的网页 {key, h} */
 function noteLast(o){LASTP=o;try{localStorage.setItem(LASTK,JSON.stringify(o))}catch(e){}}
 const early=n=>{loadDoc(n).catch(()=>{})};
+/* 以前哪一份没传完、留在这台里的，打开时都补传；没成的 30 秒后再试 */
+function leftover(){
+  let bad=false;const pre=PKEY(''),ns=[];
+  try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k.startsWith(pre)&&!/^pos/.test(k.slice(pre.length)))ns.push(k.slice(pre.length))}}catch(e){}
+  Promise.all(ns.map(n=>loadDoc(n).catch(()=>{bad=true}))).then(()=>{if(bad)setTimeout(()=>{if(tk())leftover()},30000)});
+}
 function ahead(){
   const l=LASTP=lget(LASTK);if(!l||!l.page)return;
   PRE={key:l.page+'#'+l.rev,h:pageHtml(l.page,'讲义',l.rev).catch(()=>null)};
@@ -300,6 +320,9 @@ function mergeRec(B,O,T){
   const pick=q=>{
     const o=part(O,q),h=part(T,q),b=part(B,q),go=has(O,'gq',q),gt=has(T,'gq',q);
     if(go!==gt)return go?O:T;
+    /* 只有一边有答案（另一边只是点开过、敲了半个数）：用有答案的那边。有答案的那边从分开以后没动过＝另一边自己清掉的，不算（12/26） */
+    const full=R=>keysOf(R.ans).some(k=>qOf(k)===q)||has(R,'dk',q),fo=full(O);
+    if(fo!==full(T)&&!same(fo?o:h,b))return fo?O:T;
     if(same(o,h)||same(h,b))return O;
     return same(o,b)||go?T:L;
   };
@@ -375,7 +398,12 @@ async function pull(n,clash){
 function loadDoc(n){return turn(n,async()=>{
   /* 上次没传上去的（App 被关掉之类）还留在这台里：合进来补传。12/22 以前留下的没有 base，照原来的比时间 */
   const d=doc(n),l=owe(n)?null:lget(PKEY(n));
-  if(Date.now()-d.got>8000){await pull(n);d.got=Date.now()}   /* 几秒前刚取成过（ahead・换讲义时先取的）就用那一版，没取成的照样再取；之后另一台改的，fresh 会跟上 */
+  if(Date.now()-d.got>8000)try{await pull(n);d.got=Date.now()}
+  catch(e){
+    /* 读不到 GitHub，可是这台里有上次没传完的：先用它（不然等会儿一存，就把它盖掉了），通了再合 */
+    if(l&&l.data&&d.cur==null){d.base=l.base||null;d.cur=l.data;d.seq++;stash(n);sched(n,CFG.rec);return d.cur}
+    throw e;
+  }   /* 几秒前刚取成过（ahead・换讲义时先取的）就用那一版，没取成的照样再取；之后另一台改的，fresh 会跟上 */
   if(l&&l.data){
     const v='base' in l?merge3(l.base,l.data,d.cur):!d.cur||tsOf(l.data)>tsOf(d.cur)?l.data:d.cur;
     if(!same(v,d.cur)){d.cur=v;d.seq++;sched(n,800)}
@@ -440,9 +468,12 @@ const stale=()=>!!REC&&!VIEW&&REC.me.view!==doc(REC.n).cur&&shown(REC.me.view)!=
 function redraw(){
   clearTimeout(redrawT);
   if(!HNOW||!stale())return;
-  if(!PEND&&(document.hidden||LAST<BACK||(Date.now()-LAST>=CFG.quiet&&!UI.over&&!UI.typing&&!calcing())))show(HNOW,false);
+  if(!PEND&&(LAST<BACK||idleNow()))show(HNOW,false);
   else redrawT=setTimeout(redraw,1000);
 }
+/* 现在换画面打不打断人：在后台，或者 20 秒没碰、没开着小窗・没在打字・没有算到一半・没在放录音 */
+const auing=()=>{try{return !!FR.contentWindow.__pg.AUS.playing}catch(e){return false}};
+const idleNow=()=>document.hidden||(Date.now()-LAST>=CFG.quiet&&!UI.over&&!UI.typing&&!calcing()&&!auing());
 async function fresh(){
   freshAt=Date.now();
   if(!REC||VIEW||document.hidden||!tk())return;
@@ -472,22 +503,27 @@ const stSnap=()=>{const s=PTR&&PTR.status;return{exists:!!(s&&s.text),data:()=>s
 async function poll(){
   clearTimeout(pollT);
   try{
-    const r=await gh(cpath('live/'+CFG.subject+'.json')+refq,{headers:ETAG?{'If-None-Match':ETAG}:{}});
-    if(r.status===200){ETAG=r.headers.get('ETag')||'';const j=await r.json();PTR=JSON.parse(b64d(j.content));onPtr()}
-    else if(r.status===404&&!CUR.page)bootMsg('私有库里还没有 live/'+CFG.subject+'.json（还没有讲义）。',true);
+    const r=await gh(cpath('live/'+CFG.subject+'.json')+refq,{ms:20000,headers:ETAG?{'If-None-Match':ETAG}:{}});
+    if(r.status===200){const E=r.headers.get('ETag')||'';const j=await r.json();PTR=JSON.parse(b64d(j.content));ETAG=E;onPtr()}
+    else if(r.status===304&&PTR)chk();   /* 指针没变，但上次网页没下载到的话再取一次 */
+    else if(r.status===404&&!CUR.page)bootMsg('私有库里还没有 live/'+CFG.subject+'.json。要么还没有讲义，要么这个令牌少了 Contents 权限。',true,true);
     else if(r.status!==304&&!CUR.page)bootMsg('读不到现在这一份（'+r.status+'）。',true);
-  }catch(e){if(!CUR.page&&e.code!=='not_granted')bootMsg('连不上 GitHub（'+e.message+'）。',true)}
+  }catch(e){if(!CUR.page&&tk())bootMsg(e.code==='not_granted'?'这个令牌读不了 Renga 里的内容：重新做一个，Contents 和 Pull requests 都选 Read and write。':'连不上 GitHub（'+e.message+'）。',true,e.code==='not_granted')}
   if(!document.hidden&&tk()){pollT=setTimeout(poll,CFG.poll);if(Date.now()-freshAt>=CFG.poll*2.9)fresh()}
 }
 function onPtr(){
   SCB.forEach(cb=>{try{cb(stSnap())}catch(e){}});
+  chk();
+  if(PTR.page!==SHPAGE){SHPAGE=PTR.page;loadShelf().then(shelfUI)}else shelfUI();
+}
+/* 正在放的和指针说的对不上就换 */
+function chk(){
   if(PTR.page&&(PTR.page!==CUR.page||String(PTR.rev||'')!==CUR.rev)){
     if(VIEW){if(PTR.page!==CUR.page)showNb()}   /* 正在看旧的：不换页，上面出一条 */
     else swap();
   }
-  if(PTR.page!==SHPAGE){SHPAGE=PTR.page;loadShelf().then(shelfUI)}else shelfUI();
 }
-function swap(){clearTimeout(swapT);if(VIEW)return;if(!CUR.page||document.hidden||Date.now()-LAST>=CFG.quiet)return loadPage();swapT=setTimeout(swap,3000)}
+function swap(){clearTimeout(swapT);if(VIEW)return;if(!CUR.page||idleNow())return loadPage();swapT=setTimeout(swap,3000)}
 
 /* ===== 录音（12/8）：讲义里写的相对路径（"au/….mp3"）从私有库里讲义旁边取，存进手机的缓存（文件名带内容的哈希，
    取一次就够），换成 blob 网址再放进 iframe。取不到的不换：讲义自己会退回 iPhone 朗读 ===== */
@@ -505,7 +541,7 @@ async function withMedia(h,p,onStep){
     let b=null;
     try{const hit=cache&&await cache.match(key);if(hit)b=await hit.blob()}catch(e){}
     if(!b){
-      const r=await gh(cpath(dir+rel)+refq,{headers:{'Accept':'application/vnd.github.raw'}});
+      const r=await gh(cpath(dir+rel)+refq,{ms:90000,headers:{'Accept':'application/vnd.github.raw'}});
       if(r.status!==200)throw mkErr('unavailable','录音读不出来（'+r.status+'）');
       b=new Blob([await r.arrayBuffer()],{type});
       try{if(cache)await cache.put(key,new Response(b,{headers:{'Content-Type':type}}))}catch(e){}
@@ -780,7 +816,10 @@ function viewClaude(it){
   };
   const r=n=>({
     async get(){const v=await read(n);return{exists:v!=null,data:()=>v==null?null:JSON.parse(JSON.stringify(v))}},
-    async set(v){if(/^pos/.test(n))try{localStorage.setItem(VK(n),JSON.stringify(v))}catch(e){}}
+    async set(v){
+      if(/^pos/.test(n)){try{localStorage.setItem(VK(n),JSON.stringify(v))}catch(e){}return}
+      if(!/^(calchist|aupref)$/.test(n))throw mkErr('read_only','这一份只能看，不存');   /* 12/26：以前当成存上了，讲义就写「✓ 已存」 */
+    }
   });
   (Array.isArray(it.rec)?it.rec:[]).forEach(n=>{if(typeof n==='string')read(n).catch(()=>{})});   /* 和网页一起去取，不等网页到了再取 */
   const db={
@@ -791,7 +830,7 @@ function viewClaude(it){
     }
   };
   const cm={async canSendToClaude(){return 'off'},async anchorFor(){return{}},async sendToClaude(){throw mkErr('claude_unavailable','旧的讲义只能看')}};
-  return{async use(n){
+  return{view:true,async use(n){
     if(n==='db')return db;
     if(n==='user')return{async id(){return 'gh'}};
     if(n==='comments')return cm;
@@ -991,7 +1030,11 @@ const DB={
   }
 };
 const CMT={
-  async canSendToClaude(){if(!tk())return 'off';return PTR&&PTR.inbox?'available':'no_session'},
+  async canSendToClaude(){
+    if(!tk())return 'off';if(PTR&&PTR.inbox)return 'available';
+    try{await syncAll()}catch(e){throw mkErr('save_failed','记录没传上 GitHub')}   /* 不叫 AI 的时候，也要真的传上去了才说「已经存在云端」 */
+    return 'no_session';
+  },
   async anchorFor(){return{}},
   async sendToClaude(o){
     try{await syncAll()}catch(e){throw mkErr('save_failed','记录没传上 GitHub')}
@@ -1001,7 +1044,8 @@ const CMT={
     return{ok:true};
   }
 };
-window.__rengaClaude={async use(n){
+/* merge：同一份记录两边改过会按题合并，所以讲义还没读到上次的记录时也可以先交来（模板 flush） */
+window.__rengaClaude={merge:true,async use(n){
   if(n==='db')return DB;
   if(n==='user')return{async id(){return 'gh'}};
   if(n==='comments')return CMT;
@@ -1009,7 +1053,7 @@ window.__rengaClaude={async use(n){
 }};
 
 /* ===== 令牌、开头的画面 ===== */
-function bootMsg(m,retry){dropPend();$('#boot').hidden=false;FR.hidden=true;$('#setup').hidden=true;$('#bootM').textContent=m;$('#bootM').className=retry?'ng':'mut';$('#retry').hidden=!retry;updBtn()}
+function bootMsg(m,retry,tok){$('#reTk').hidden=!tok;dropPend();$('#boot').hidden=false;FR.hidden=true;$('#setup').hidden=true;$('#bootM').textContent=m;$('#bootM').className=retry?'ng':'mut';$('#retry').hidden=!retry;updBtn()}
 function showSetup(m){dropPend();$('#setup').hidden=false;$('#boot').hidden=true;FR.hidden=true;$('#msg').textContent=m||'';$('#msg').className=m?'ng':'mut';updBtn()}
 /* 令牌失效：重新贴好以后从头载入（12/8：以前贴好了还停在这一页，要等下一份讲义才回去） */
 function onBadToken(){
@@ -1026,12 +1070,16 @@ $('#tkB').addEventListener('click',async()=>{
     const r=await gh('/repos/'+CFG.owner+'/'+CFG.repo);
     if(r.status===404)throw mkErr('x','这个令牌看不到 Renga：Repository access 要选 Renga');
     if(r.status!==200)throw mkErr('x','GitHub 回答 '+r.status);
+    /* 看得到库、读不到里面的东西＝少勾了 Contents（以前到这里就算过，之后一直停在「连接中…」） */
+    let c=0;try{c=(await gh(cpath('live/'+CFG.subject+'.json')+refq)).status}catch(e){if(e.code!=='not_granted')throw e;c=403}
+    if(c!==200)throw mkErr('x','这个令牌读不了里面的内容（'+c+'）：Contents 要选 Read and write');
     $('#tk').value='';start();
   }catch(e){localStorage.removeItem(TKEY);showSetup('不行：'+e.message)}
   finally{$('#tkB').disabled=false}
 });
-$('#retry').addEventListener('click',()=>{bootMsg('连接中…',false);poll()});
-function start(){if(!CUR.page){bootMsg('连接中…',false);poll();ahead()}else poll()}
+$('#retry').addEventListener('click',()=>{ETAG='';bootMsg('连接中…',false);poll()});
+$('#reTk').addEventListener('click',()=>{clearTimeout(pollT);showSetup('')});
+function start(){if(!CUR.page){bootMsg('连接中…',false);poll();ahead();leftover()}else poll()}
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden){clearTimeout(pollT);setTimeout(()=>syncAll(true).catch(()=>{}),30)}
   else if(tk()){poll();back()}
